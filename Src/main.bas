@@ -8,6 +8,7 @@ dim shared hInstanceGlobal as HINSTANCE = NULL
 dim shared lpMainProcData as WNDPROCDATA ptr = NULL
 dim shared is_plugin_active as boolean = false
 dim shared saved_main_menu as HMENU = NULL
+dim shared is_showing_akel_main_menu as boolean = false
 dim shared saved_tab_options as DWORD = 0
 dim shared hOptionsMenuGlobal as HMENU = NULL
 dim shared hPluginMenuGlobal as HMENU = NULL
@@ -162,6 +163,7 @@ sub DeactivatePlugin(byval handle as HWND, byval unhook_proc as boolean)
     DrawMenuBar(handle)
     saved_main_menu = NULL
   end if
+  is_showing_akel_main_menu = false
   title_bar_hovered_button = CustomTitleBarHoveredButton_None
   hovered_tab = -1
   hovered_close = -1

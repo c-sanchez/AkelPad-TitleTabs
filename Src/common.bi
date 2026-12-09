@@ -20,6 +20,14 @@
   #define WM_INITMENU &h0116
 #endif
 
+#ifndef WM_ENTERMENULOOP
+  #define WM_ENTERMENULOOP &h0211
+#endif
+
+#ifndef WM_EXITMENULOOP
+  #define WM_EXITMENULOOP &h0212
+#endif
+
 #ifndef WM_MDIDESTROY
   #define WM_MDIDESTROY &h0221
 #endif
@@ -277,6 +285,7 @@ extern hInstanceGlobal as HINSTANCE
 extern lpMainProcData as WNDPROCDATA ptr
 extern is_plugin_active as boolean
 extern saved_main_menu as HMENU
+extern is_showing_akel_main_menu as boolean
 extern saved_tab_options as DWORD
 extern hOptionsMenuGlobal as HMENU
 extern hPluginMenuGlobal as HMENU

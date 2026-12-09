@@ -211,6 +211,15 @@ function win32_custom_title_bar_example_window_callback stdcall(byval handle as 
       dim title_bar_rect as RECT = win32_titlebar_rect(handle)
       InvalidateRect(handle, @title_bar_rect, FALSE)
       return ChainNextProc(handle, message, w_param, l_param)
+    case WM_ENTERMENULOOP, WM_EXITMENULOOP
+      if is_showing_akel_main_menu = true then
+        dim res as LRESULT = ChainNextProc(handle, message, FALSE, l_param)
+        if GetMenu(handle) <> NULL then
+          SetMenu(handle, NULL)
+        end if
+        return res
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
     case WM_CAPTURECHANGED
       TabsCancelDrag(handle)
       return ChainNextProc(handle, message, w_param, l_param)

@@ -158,7 +158,9 @@ sub ShowAkelMainMenu(byval handle as HWND, byval screen_x as integer, byval scre
     end if
   end if
   SetForegroundWindow(handle)
+  is_showing_akel_main_menu = true
   dim cmd as UINT = TrackPopupMenu(hPopup, TPM_LEFTALIGN or TPM_TOPALIGN or TPM_RETURNCMD, screen_x, screen_y, 0, handle, NULL)
+  is_showing_akel_main_menu = false
   for i as integer = GetMenuItemCount(hPopup) - 1 to 0 step -1
     RemoveMenu(hPopup, i, MF_BYPOSITION)
   next

@@ -1,0 +1,3724 @@
+Analiza el siguiente código y proporciona una breve descripción
+
+--- FILE: Compile.bat ---
+@echo off
+fbc32 -dll -gen gcc -w all -x TitleTabs.dll src\main.bas src\win32_helpers.bas src\theme.bas src\tabs.bas src\titlebar_render.bas src\titlebar_menu.bas src\wndproc.bas src\tab_search.bas src\tab_context_menu.bas
+if %errorlevel% neq 0 (
+  pause
+  exit /b 1
+)
+if exist libTitleTabs.dll.a del /f /q libTitleTabs.dll.a
+pause
+exit /b 0
+--- END FILE ---
+
+--- FILE: Resource.rc ---
+#include <windows.h>
+#define IDD_DEMOPANEL 1001
+
+IDD_DEMOPANEL DIALOGEX 0, 0, 100, 200
+STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD | WS_CLIPSIBLINGS | WS_CLIPCHILDREN
+FONT 8, "MS Shell Dlg", 400, 0, 0x1
+BEGIN
+END
+--- END FILE ---
+
+--- FILE: Inc\AkelDLL.bi ---
+#ifndef __AKELDLL_BI__
+#define __AKELDLL_BI__
+
+#include once "windows.bi"
+
+#ifndef MAKE_IDENTIFIER
+  #define MAKE_IDENTIFIER(a, b, c, d) cast(DWORD, MAKELONG(MAKEWORD(a, b), MAKEWORD(c, d)))
+#endif
+
+const AKELDLL = MAKE_IDENTIFIER(2, 2, 0, 4)
+
+#define PDS_NOANSI &h00000002
+#define PDS_GETSUPPORT &h10000000
+#define UD_NONUNLOAD_ACTIVE 1
+
+#define WMD_SDI 0
+#define WMD_MDI 1
+#define WMD_PMDI 2
+
+#define MI_WNDMDICLIENT 12
+#define MI_WNDTAB 13
+#define MI_MENUMAIN 21
+#define MI_MDI 45
+#define MI_TABOPTIONSMDI 157
+#define MIS_TABOPTIONSMDI 157
+
+#define FI_MODIFIED 15
+#define FI_FRAMEID 151
+
+#define TAB_VIEW_NONE &h00000001
+#define TAB_VIEW_TOP &h00000002
+#define TAB_VIEW_BOTTOM &h00000004
+
+#define FWF_CURRENT 1
+#define FWF_NEXT 2
+#define FWF_PREV 3
+#define FWF_BYINDEX 4
+#define FWF_BYFILENAME 5
+#define FWF_BYEDITWINDOW 6
+#define FWF_BYEDITDOCUMENT 7
+#define FWF_BYTABINDEX 8
+#define FWF_TABNEXT 9
+#define FWF_TABPREV 10
+
+#define IDM_FILE_NEW 4101
+#define IDM_FILE_SAVE 4105
+#define IDM_FILE_SAVEAS 4106
+
+#define AKDN_MAIN_ONSTART_PRESHOW (WM_USER + 2)
+#define AKDN_MAIN_ONSTART_FINISH (WM_USER + 4)
+#define AKDN_MAIN_ONFINISH (WM_USER + 6)
+#define AKDN_FRAME_NOWINDOWS (WM_USER + 21)
+#define AKDN_FRAME_ACTIVATE (WM_USER + 22)
+#define AKDN_FRAME_DEACTIVATE (WM_USER + 23)
+#define AKDN_FRAME_DESTROY (WM_USER + 24)
+#define AKDN_SIZE_ONSTART (WM_USER + 51)
+#define AKDN_SIZE_ONFINISH (WM_USER + 52)
+#define AKDN_OPENDOCUMENT_FINISH (WM_USER + 54)
+#define AKDN_SAVEDOCUMENT_FINISH (WM_USER + 56)
+
+#define AKD_SETMAINPROC (WM_USER + 102)
+#define AKD_SETMAININFO (WM_USER + 195)
+#define AKD_GETMAININFO (WM_USER + 198)
+#define AKD_GETFRAMEINFO (WM_USER + 199)
+#define AKD_GETMODELESS (WM_USER + 251)
+#define AKD_SETMODELESS (WM_USER + 252)
+#define AKD_RESIZE (WM_USER + 253)
+#define AKD_FRAMEACTIVATE (WM_USER + 261)
+#define AKD_FRAMEDESTROY (WM_USER + 263)
+#define AKD_FRAMEFINDW (WM_USER + 266)
+#define AKD_FRAMEISVALID (WM_USER + 269)
+#define AKD_FRAMEINDEX (WM_USER + 270)
+
+type PLUGINVERSION
+  cb as DWORD
+  hMainWnd as HWND
+  dwAkelDllVersion as DWORD
+  dwExeMinVersion3x as DWORD
+  dwExeMinVersion4x as DWORD
+  pPluginName as ZString ptr
+end type
+
+type PLUGINDATA
+  cb as DWORD
+  pcs as any ptr
+  dwSupport as DWORD
+  pFunction as UBYTE ptr
+  szFunction as ZString ptr
+  wszFunction as WString ptr
+  lParam as LPARAM
+  hInstanceDLL as HINSTANCE
+  lpPluginFunction as any ptr
+  nUnload as long
+  bInMemory as WINBOOL
+  bOnStart as WINBOOL
+  pAkelDir as UBYTE ptr
+  szAkelDir as ZString ptr
+  wszAkelDir as WString ptr
+  hInstanceEXE as HINSTANCE
+  hPluginsStack as any ptr
+  nSaveSettings as long
+  hMainWnd as HWND
+end type
+
+type WNDPROCDATA
+  nextItem as WNDPROCDATA ptr
+  prevItem as WNDPROCDATA ptr
+  CurProc as WNDPROC
+  NextProc as WNDPROC
+  PrevProc as WNDPROC
+end type
+
+type NSIZE
+  rcInitial as RECT
+  rcCurrent as RECT
+end type
+
+type EDITINFO
+  hWndEdit as HWND
+  hDocEdit as any ptr
+  pFile as const ubyte ptr
+  szFile as const zstring ptr
+  wszFile as const wstring ptr
+  nCodePage as long
+  bBOM as long
+  nNewLine as long
+  bModified as long
+  bReadOnly as long
+  bWordWrap as long
+  bOvertypeMode as long
+  hWndMaster as HWND
+  hDocMaster as any ptr
+  hWndClone1 as HWND
+  hWndClone2 as HWND
+  hWndClone3 as HWND
+  hDocClone1 as any ptr
+  hDocClone2 as any ptr
+  hDocClone3 as any ptr
+end type
+
+type FRAMEDATA
+  nextFrame as FRAMEDATA ptr
+  prevFrame as FRAMEDATA ptr
+  cb as DWORD
+  nFrameID as INT_PTR
+  hWndEditParent as HWND
+  ei as EDITINFO
+  szFile as zstring * 260
+  wszFile as wstring * 260
+end type
+
+#endif
+--- END FILE ---
+
+--- FILE: Src\common.bi ---
+#pragma once
+#define UNICODE
+#define _WIN32_WINNT &h0601
+
+#include once "..\Inc\AkelDLL.bi"
+
+#ifndef GET_X_PARAM
+  #define GET_X_PARAM(lp) (cint(cshort(LOWORD(lp))))
+#endif
+
+#ifndef GET_Y_PARAM
+  #define GET_Y_PARAM(lp) (cint(cshort(HIWORD(lp))))
+#endif
+
+#ifndef WM_LBUTTONDBLCLK
+  #define WM_LBUTTONDBLCLK &h0203
+#endif
+
+#ifndef WM_INITMENU
+  #define WM_INITMENU &h0116
+#endif
+
+#ifndef WM_MDIDESTROY
+  #define WM_MDIDESTROY &h0221
+#endif
+
+#ifndef WM_MDIRESTORE
+  #define WM_MDIRESTORE &h0223
+#endif
+
+#ifndef WM_MDIMAXIMIZE
+  #define WM_MDIMAXIMIZE &h0225
+#endif
+
+#ifndef WM_MDIGETACTIVE
+  #define WM_MDIGETACTIVE &h0229
+#endif
+
+#ifndef WM_MDIREFRESHMENU
+  #define WM_MDIREFRESHMENU &h0234
+#endif
+
+#ifndef SC_MINIMIZE
+  #define SC_MINIMIZE &hF020
+#endif
+
+#ifndef SC_MAXIMIZE
+  #define SC_MAXIMIZE &hF030
+#endif
+
+#ifndef SC_CLOSE
+  #define SC_CLOSE &hF060
+#endif
+
+#ifndef SC_RESTORE
+  #define SC_RESTORE &hF120
+#endif
+
+#ifndef WM_NCMOUSELEAVE
+  #define WM_NCMOUSELEAVE &h02A2
+#endif
+
+#ifndef WM_MOUSELEAVE
+  #define WM_MOUSELEAVE &h02A3
+#endif
+
+#ifndef WM_CAPTURECHANGED
+  #define WM_CAPTURECHANGED &h0215
+#endif
+
+#ifndef WM_MOUSEWHEEL
+  #define WM_MOUSEWHEEL &h020A
+#endif
+
+#ifndef WM_MOUSEHWHEEL
+  #define WM_MOUSEHWHEEL &h020E
+#endif
+
+#ifndef TME_LEAVE
+  #define TME_LEAVE &h00000002
+#endif
+
+#ifndef TME_NONCLIENT
+  #define TME_NONCLIENT &h00000010
+#endif
+
+#ifndef ES_AUTOHSCROLL
+  #define ES_AUTOHSCROLL &h0080
+#endif
+
+#ifndef EN_CHANGE
+  #define EN_CHANGE &h0300
+#endif
+
+#ifndef EM_SETCUEBANNER
+  #define EM_SETCUEBANNER &h1501
+#endif
+
+#ifndef WM_CTLCOLOREDIT
+  #define WM_CTLCOLOREDIT &h0133
+#endif
+
+#ifndef WA_INACTIVE
+  #define WA_INACTIVE 0
+#endif
+
+#ifndef WM_DROPFILES
+  #define WM_DROPFILES &h0233
+#endif
+
+#ifndef WM_CTLCOLORDLG
+  #define WM_CTLCOLORDLG &h0136
+#endif
+
+#ifndef WM_CTLCOLORSTATIC
+  #define WM_CTLCOLORSTATIC &h0138
+#endif
+
+#ifndef EM_SETSEL
+  #define EM_SETSEL &h00B1
+#endif
+
+#ifndef BS_PUSHBUTTON
+  #define BS_PUSHBUTTON &h0000
+#endif
+
+#ifndef BS_DEFPUSHBUTTON
+  #define BS_DEFPUSHBUTTON &h0001
+#endif
+
+#ifndef SS_LEFT
+  #define SS_LEFT &h0000
+#endif
+
+#ifndef WS_TABSTOP
+  #define WS_TABSTOP &h00010000
+#endif
+
+#ifndef CF_UNICODETEXT
+  #define CF_UNICODETEXT 13
+#endif
+
+#ifndef GMEM_MOVEABLE
+  #define GMEM_MOVEABLE &h0002
+#endif
+
+#ifndef GMEM_ZEROINIT
+  #define GMEM_ZEROINIT &h0040
+#endif
+
+#ifndef INVALID_FILE_ATTRIBUTES
+  #define INVALID_FILE_ATTRIBUTES &hFFFFFFFF
+#endif
+
+#ifndef WS_EX_DLGMODALFRAME
+  #define WS_EX_DLGMODALFRAME &h00000001
+#endif
+
+#ifndef TCM_GETITEMCOUNT
+  #define TCM_GETITEMCOUNT &h1304
+#endif
+
+#ifndef TCM_DELETEITEM
+  #define TCM_DELETEITEM &h1308
+#endif
+
+#ifndef TCM_GETCURSEL
+  #define TCM_GETCURSEL &h130B
+#endif
+
+#ifndef TCM_SETCURSEL
+  #define TCM_SETCURSEL &h130C
+#endif
+
+#ifndef TCM_GETITEMW
+  #define TCM_GETITEMW &h133C
+#endif
+
+#ifndef TCM_INSERTITEMW
+  #define TCM_INSERTITEMW &h133E
+#endif
+
+#ifndef TCIF_TEXT
+  #define TCIF_TEXT &h0001
+#endif
+
+#ifndef TCIF_IMAGE
+  #define TCIF_IMAGE &h0002
+#endif
+
+#ifndef TCIF_PARAM
+  #define TCIF_PARAM &h0008
+#endif
+
+#ifndef TCIF_STATE
+  #define TCIF_STATE &h0010
+#endif
+
+#undef RGB
+#define RGB(r, g, b) ((cuint(r) and &hFF) or ((cuint(g) and &hFF) shl 8) or ((cuint(b) and &hFF) shl 16))
+
+#define WIN32_FAKE_SHADOW_HEIGHT 1
+#define WIN32_MAXIMIZED_RECTANGLE_OFFSET 2
+#define MAX_TABS 128
+#define IDM_THEME_SYSTEM 51000
+#define IDM_THEME_LIGHT 51001
+#define IDM_THEME_DARK 51002
+#define IDM_OPT_SHOW_SEARCH 51003
+#define IDM_DOC_MINIMIZE 51010
+#define IDM_DOC_RESTORE 51011
+#define IDM_DOC_MAXIMIZE 51012
+#define IDM_DOC_CLOSE 51013
+#define IDM_TAB_SAVE 51020
+#define IDM_TAB_SAVEAS 51021
+#define IDM_TAB_RENAME 51022
+#define IDM_TAB_COPY_PATH 51023
+#define IDM_TAB_COPY_NAME 51024
+#define IDM_TAB_COPY_FULL 51025
+#define IDM_TAB_OPEN_CMD 51026
+#define IDM_TAB_CLOSE_LEFT 51027
+#define IDM_TAB_CLOSE_RIGHT 51028
+#define IDM_TAB_CLOSE_OTHERS 51029
+#define IDM_TAB_OPEN_EXPLORER 51030
+#define TAB_ANIM_TIMER_ID 101
+#define MOD_POLL_TIMER_ID 102
+
+type WIN32_TME
+  cbSize as DWORD
+  dwFlags as DWORD
+  hwndTrack as HWND
+  dwHoverTime as DWORD
+end type
+
+type AKEL_TCITEMW
+  mask as UINT
+  dwState as DWORD
+  dwStateMask as DWORD
+  pszText as wstring ptr
+  cchTextMax as long
+  iImage as long
+  lParam as LPARAM
+end type
+
+type WIN32_GDIPLUS_STARTUP_INPUT
+  GdiplusVersion as ulong
+  DebugEventCallback as any ptr
+  SuppressBackgroundThread as BOOL
+  SuppressExternalCodecs as BOOL
+end type
+
+type CustomTitleBarButtonRects
+  close_rect as RECT
+  maximize as RECT
+  minimize as RECT
+end type
+
+enum CustomTitleBarHoveredButton
+  CustomTitleBarHoveredButton_None = 0
+  CustomTitleBarHoveredButton_Minimize
+  CustomTitleBarHoveredButton_Maximize
+  CustomTitleBarHoveredButton_Close
+end enum
+
+type TabItem
+  nFrameID as INT_PTR
+  lpFrame as FRAMEDATA ptr
+  title as wstring * 128
+  is_modified as boolean
+  rect as RECT
+  close_rect as RECT
+  visual_x as single
+  has_visual as boolean
+end type
+
+extern hMainWndGlobal as HWND
+extern hInstanceGlobal as HINSTANCE
+extern lpMainProcData as WNDPROCDATA ptr
+extern is_plugin_active as boolean
+extern saved_main_menu as HMENU
+extern saved_tab_options as DWORD
+extern hOptionsMenuGlobal as HMENU
+extern hPluginMenuGlobal as HMENU
+extern hThemeSubMenuGlobal as HMENU
+extern title_bar_hovered_button as CustomTitleBarHoveredButton
+
+extern tabs(0 to MAX_TABS - 1) as TabItem
+extern num_tabs as integer
+extern active_tab as integer
+extern menu_btn_rect as RECT
+extern search_btn_rect as RECT
+extern add_btn_rect as RECT
+extern add_btn_visual_x as single
+extern add_btn_has_visual as boolean
+extern tab_scroll_x as integer
+extern hovered_tab as integer
+extern hovered_close as integer
+extern hovered_add as boolean
+extern hovered_menu_btn as boolean
+extern hovered_search_btn as boolean
+extern show_tab_search as boolean
+extern is_dragging_tab as boolean
+extern drag_tab_index as integer
+extern drag_current_x as integer
+extern drag_moved as boolean
+extern is_dark_theme as boolean
+extern follow_system_theme as boolean
+extern win_build_number as ULONG
+extern gdip_token as ULONG_PTR
+
+extern GetDpiForWindow_ as function stdcall(byval hwnd as HWND) as UINT
+extern GetSystemMetricsForDpi_ as function stdcall(byval nIndex as integer, byval dpi as UINT) as integer
+extern SystemParametersInfoForDpi_ as function stdcall(byval uiAction as UINT, byval uiParam as UINT, byval pvParam as any ptr, byval fWinIni as UINT, byval dpi as UINT) as BOOL
+extern SetProcessDpiAwarenessContext_ as function stdcall(byval value as any ptr) as BOOL
+extern RefreshImmersiveColorPolicyState_ as sub stdcall()
+extern ShouldAppsUseDarkMode_ as function stdcall() as ubyte
+extern AllowDarkModeForWindow_ as function stdcall(byval hwnd as HWND, byval allow as BOOL) as ubyte
+extern SetPreferredAppMode_ as function stdcall(byval appMode as integer) as integer
+extern FlushMenuThemes_ as sub stdcall()
+extern DwmSetWindowAttribute_ as function stdcall(byval hwnd as HWND, byval dwAttribute as DWORD, byval pvAttribute as any ptr, byval cbAttribute as DWORD) as long
+extern RegGetValueW_ as function stdcall(byval hkey as HKEY, byval lpSubKey as wstring ptr, byval lpValue as wstring ptr, byval dwFlags as DWORD, byval pdwType as DWORD ptr, byval pvData as any ptr, byval pcbData as DWORD ptr) as long
+extern RtlGetNtVersionNumbers_ as sub stdcall(byval MajorVersion as ULONG ptr, byval MinorVersion as ULONG ptr, byval BuildNumber as ULONG ptr)
+extern GdiplusStartup_ as function stdcall(byval token as ULONG_PTR ptr, byval input as WIN32_GDIPLUS_STARTUP_INPUT ptr, byval output as any ptr) as long
+extern GdiplusShutdown_ as sub stdcall(byval token as ULONG_PTR)
+extern GdipCreateFromHDC_ as function stdcall(byval hdc as HDC, byval graphics as any ptr ptr) as long
+extern GdipDeleteGraphics_ as function stdcall(byval graphics as any ptr) as long
+extern GdipSetSmoothingMode_ as function stdcall(byval graphics as any ptr, byval smoothingMode as long) as long
+extern GdipSetClipRectI_ as function stdcall(byval graphics as any ptr, byval x as long, byval y as long, byval width as long, byval height as long, byval combineMode as long) as long
+extern GdipCreatePath_ as function stdcall(byval brushMode as long, byval path as any ptr ptr) as long
+extern GdipDeletePath_ as function stdcall(byval path as any ptr) as long
+extern GdipAddPathArc_ as function stdcall(byval path as any ptr, byval x as single, byval y as single, byval width as single, byval height as single, byval startAngle as single, byval sweepAngle as single) as long
+extern GdipClosePathFigure_ as function stdcall(byval path as any ptr) as long
+extern GdipCreateSolidFill_ as function stdcall(byval color as ulong, byval brush as any ptr ptr) as long
+extern GdipDeleteBrush_ as function stdcall(byval brush as any ptr) as long
+extern GdipFillPath_ as function stdcall(byval graphics as any ptr, byval brush as any ptr, byval path as any ptr) as long
+extern GdipCreatePen1_ as function stdcall(byval color as ulong, byval width as single, byval unit as long, byval pen as any ptr ptr) as long
+extern GdipDeletePen_ as function stdcall(byval pen as any ptr) as long
+extern GdipDrawLine_ as function stdcall(byval graphics as any ptr, byval pen as any ptr, byval x1 as single, byval y1 as single, byval x2 as single, byval y2 as single) as long
+
+declare function TrackMouseEvent_ lib "user32" alias "TrackMouseEvent"(byval lpEventTrack as WIN32_TME ptr) as BOOL
+declare function ShellExecuteW lib "shell32" alias "ShellExecuteW"(byval hwnd as HWND, byval lpOperation as wstring ptr, byval lpFile as wstring ptr, byval lpParameters as wstring ptr, byval lpDirectory as wstring ptr, byval nShowCmd as long) as HINSTANCE
+
+declare sub InitWin10APIs()
+declare sub ShutdownGdiPlus()
+declare function win32_window_is_maximized(byval handle as HWND) as boolean
+declare function win32_dpi_scale(byval value as integer, byval dpi as UINT) as integer
+declare sub set_menu_item_state(byval menu as HMENU, byval menuItemInfo as MENUITEMINFO ptr, byval item as UINT, byval enabled as boolean)
+declare function win32_titlebar_rect(byval handle as HWND) as RECT
+declare function win32_fake_shadow_rect(byval handle as HWND) as RECT
+declare function win32_get_title_bar_button_rects(byval handle as HWND, byval title_bar_rect as const RECT ptr) as CustomTitleBarButtonRects
+declare sub win32_center_rect_in_rect(byval to_center as RECT ptr, byval outer_rect as const RECT ptr)
+
+declare function IsWindowsDarkMode() as boolean
+declare sub ApplyTheme(byval handle as HWND, byval dark as boolean)
+
+declare sub RefreshMdiChildFrames(byval handle as HWND)
+declare sub SyncTabsWithAkelPad(byval handle as HWND)
+declare sub EnsureTabVisible(byval handle as HWND, byval idx as integer)
+declare sub MoveAkelTab(byval handle as HWND, byval old_idx as integer, byval new_idx as integer)
+declare sub PollTabsModifiedState(byval handle as HWND)
+declare sub UpdateLayout(byval handle as HWND)
+declare sub TabsHandleResize(byval handle as HWND)
+declare sub TabsHandleMouseMove(byval handle as HWND, byval cursor_point as POINT)
+declare sub TabsHandleMouseLeave(byval handle as HWND)
+declare sub TabsHandleLeftDown(byval handle as HWND, byval cursor_point as POINT)
+declare sub TabsHandleLeftUp(byval handle as HWND, byval cursor_point as POINT)
+declare function TabsHandleRightUp(byval handle as HWND, byval cursor_point as POINT) as boolean
+declare sub TabsHandleMouseWheel(byval handle as HWND, byval delta as integer, byval cursor_point as POINT)
+declare sub TabsCancelDrag(byval handle as HWND)
+declare sub TabsUpdateAnimation(byval handle as HWND)
+
+declare sub PaintTitleBar(byval handle as HWND)
+
+declare sub InstallThemeMenu(byval handle as HWND, byval main_menu as HMENU)
+declare sub UninstallThemeMenu()
+declare sub UpdateThemeMenuChecks()
+declare sub ShowTitleBarContextMenu(byval handle as HWND, byval screen_x as integer, byval screen_y as integer)
+declare sub ShowAkelMainMenu(byval handle as HWND, byval screen_x as integer, byval screen_y as integer)
+
+declare sub ToggleTabSearch(byval handle as HWND)
+declare sub CloseTabSearch()
+declare function IsTabSearchOpen() as boolean
+declare sub RefreshTabSearchList()
+declare sub UpdateTabSearchTheme()
+declare sub ShutdownTabSearch()
+declare function ShouldSuppressSearchReopen() as boolean
+
+declare sub ShowTabContextMenu(byval handle as HWND, byval tab_idx as integer, byval screen_x as integer, byval screen_y as integer)
+declare sub ShutdownTabContextMenu()
+
+declare sub LoadSettings()
+declare sub SaveSettings()
+
+declare sub DeactivatePlugin(byval handle as HWND, byval unhook_proc as boolean)
+declare function win32_custom_title_bar_example_window_callback stdcall(byval handle as HWND, byval message as UINT, byval w_param as WPARAM, byval l_param as LPARAM) as LRESULT
+--- END FILE ---
+
+--- FILE: Src\main.bas ---
+#include once "common.bi"
+#inclib "user32"
+#inclib "gdi32"
+#inclib "shell32"
+
+dim shared hMainWndGlobal as HWND = NULL
+dim shared hInstanceGlobal as HINSTANCE = NULL
+dim shared lpMainProcData as WNDPROCDATA ptr = NULL
+dim shared is_plugin_active as boolean = false
+dim shared saved_main_menu as HMENU = NULL
+dim shared saved_tab_options as DWORD = 0
+dim shared hOptionsMenuGlobal as HMENU = NULL
+dim shared hPluginMenuGlobal as HMENU = NULL
+dim shared hThemeSubMenuGlobal as HMENU = NULL
+dim shared title_bar_hovered_button as CustomTitleBarHoveredButton = CustomTitleBarHoveredButton_None
+
+dim shared tabs(0 to MAX_TABS - 1) as TabItem
+dim shared num_tabs as integer = 0
+dim shared active_tab as integer = -1
+dim shared menu_btn_rect as RECT
+dim shared search_btn_rect as RECT
+dim shared add_btn_rect as RECT
+dim shared add_btn_visual_x as single = 0.0!
+dim shared add_btn_has_visual as boolean = false
+dim shared tab_scroll_x as integer = 0
+dim shared hovered_tab as integer = -1
+dim shared hovered_close as integer = -1
+dim shared hovered_add as boolean = false
+dim shared hovered_menu_btn as boolean = false
+dim shared hovered_search_btn as boolean = false
+dim shared show_tab_search as boolean = true
+dim shared is_dragging_tab as boolean = false
+dim shared drag_tab_index as integer = -1
+dim shared drag_current_x as integer = 0
+dim shared drag_moved as boolean = false
+dim shared is_dark_theme as boolean = false
+dim shared follow_system_theme as boolean = true
+dim shared win_build_number as ULONG = 0
+dim shared gdip_token as ULONG_PTR = 0
+
+dim shared GetDpiForWindow_ as function stdcall(byval hwnd as HWND) as UINT
+dim shared GetSystemMetricsForDpi_ as function stdcall(byval nIndex as integer, byval dpi as UINT) as integer
+dim shared SystemParametersInfoForDpi_ as function stdcall(byval uiAction as UINT, byval uiParam as UINT, byval pvParam as any ptr, byval fWinIni as UINT, byval dpi as UINT) as BOOL
+dim shared SetProcessDpiAwarenessContext_ as function stdcall(byval value as any ptr) as BOOL
+dim shared RefreshImmersiveColorPolicyState_ as sub stdcall()
+dim shared ShouldAppsUseDarkMode_ as function stdcall() as ubyte
+dim shared AllowDarkModeForWindow_ as function stdcall(byval hwnd as HWND, byval allow as BOOL) as ubyte
+dim shared SetPreferredAppMode_ as function stdcall(byval appMode as integer) as integer
+dim shared FlushMenuThemes_ as sub stdcall()
+dim shared DwmSetWindowAttribute_ as function stdcall(byval hwnd as HWND, byval dwAttribute as DWORD, byval pvAttribute as any ptr, byval cbAttribute as DWORD) as long
+dim shared RegGetValueW_ as function stdcall(byval hkey as HKEY, byval lpSubKey as wstring ptr, byval lpValue as wstring ptr, byval dwFlags as DWORD, byval pdwType as DWORD ptr, byval pvData as any ptr, byval pcbData as DWORD ptr) as long
+dim shared RtlGetNtVersionNumbers_ as sub stdcall(byval MajorVersion as ULONG ptr, byval MinorVersion as ULONG ptr, byval BuildNumber as ULONG ptr)
+dim shared GdiplusStartup_ as function stdcall(byval token as ULONG_PTR ptr, byval input as WIN32_GDIPLUS_STARTUP_INPUT ptr, byval output as any ptr) as long
+dim shared GdiplusShutdown_ as sub stdcall(byval token as ULONG_PTR)
+dim shared GdipCreateFromHDC_ as function stdcall(byval hdc as HDC, byval graphics as any ptr ptr) as long
+dim shared GdipDeleteGraphics_ as function stdcall(byval graphics as any ptr) as long
+dim shared GdipSetSmoothingMode_ as function stdcall(byval graphics as any ptr, byval smoothingMode as long) as long
+dim shared GdipSetClipRectI_ as function stdcall(byval graphics as any ptr, byval x as long, byval y as long, byval width as long, byval height as long, byval combineMode as long) as long
+dim shared GdipCreatePath_ as function stdcall(byval brushMode as long, byval path as any ptr ptr) as long
+dim shared GdipDeletePath_ as function stdcall(byval path as any ptr) as long
+dim shared GdipAddPathArc_ as function stdcall(byval path as any ptr, byval x as single, byval y as single, byval width as single, byval height as single, byval startAngle as single, byval sweepAngle as single) as long
+dim shared GdipClosePathFigure_ as function stdcall(byval path as any ptr) as long
+dim shared GdipCreateSolidFill_ as function stdcall(byval color as ulong, byval brush as any ptr ptr) as long
+dim shared GdipDeleteBrush_ as function stdcall(byval brush as any ptr) as long
+dim shared GdipFillPath_ as function stdcall(byval graphics as any ptr, byval brush as any ptr, byval path as any ptr) as long
+dim shared GdipCreatePen1_ as function stdcall(byval color as ulong, byval width as single, byval unit as long, byval pen as any ptr ptr) as long
+dim shared GdipDeletePen_ as function stdcall(byval pen as any ptr) as long
+dim shared GdipDrawLine_ as function stdcall(byval graphics as any ptr, byval pen as any ptr, byval x1 as single, byval y1 as single, byval x2 as single, byval y2 as single) as long
+
+sub GetSettingsIniPath(byval out_path as wstring ptr, byval max_chars as integer)
+  if out_path = NULL orelse max_chars <= 0 then return
+  out_path[0] = 0
+  dim mod_path as wstring * 520
+  mod_path = ""
+  dim length_m as DWORD = GetModuleFileNameW(hInstanceGlobal, @mod_path, 520)
+  if length_m > 0 andalso length_m < 520 then
+    dim last_sep as integer = -1
+    for i as integer = cint(length_m) - 1 to 0 step -1
+      if mod_path[i] = asc("\") orelse mod_path[i] = asc("/") then
+        last_sep = i
+        exit for
+      end if
+    next
+    if last_sep >= 0 then
+      mod_path[last_sep + 1] = 0
+      lstrcpynW(out_path, @mod_path, max_chars)
+      dim cur_len as integer = lstrlenW(out_path)
+      if cur_len < max_chars - 1 then
+        lstrcpynW(@out_path[cur_len], @wstr("TitleTabs.ini"), max_chars - cur_len)
+      end if
+      return
+    end if
+  end if
+  lstrcpynW(out_path, @wstr("TitleTabs.ini"), max_chars)
+end sub
+
+sub LoadSettings()
+  dim ini_path as wstring * 520
+  GetSettingsIniPath(@ini_path, 520)
+  dim theme_val as UINT = GetPrivateProfileIntW(@wstr("Settings"), @wstr("Theme"), 0, @ini_path)
+  if theme_val = 1 then
+    follow_system_theme = false
+    is_dark_theme = false
+  elseif theme_val = 2 then
+    follow_system_theme = false
+    is_dark_theme = true
+  else
+    follow_system_theme = true
+    is_dark_theme = IsWindowsDarkMode()
+  end if
+  dim search_val as UINT = GetPrivateProfileIntW(@wstr("Settings"), @wstr("ShowTabSearch"), 1, @ini_path)
+  if search_val <> 0 then
+    show_tab_search = true
+  else
+    show_tab_search = false
+  end if
+end sub
+
+sub SaveSettings()
+  dim ini_path as wstring * 520
+  GetSettingsIniPath(@ini_path, 520)
+  dim theme_str as wstring ptr = @wstr("0")
+  if follow_system_theme = false then
+    if is_dark_theme = true then
+      theme_str = @wstr("2")
+    else
+      theme_str = @wstr("1")
+    end if
+  end if
+  dim search_str as wstring ptr = @wstr("0")
+  if show_tab_search = true then
+    search_str = @wstr("1")
+  end if
+  WritePrivateProfileStringW(@wstr("Settings"), @wstr("Theme"), theme_str, @ini_path)
+  WritePrivateProfileStringW(@wstr("Settings"), @wstr("ShowTabSearch"), search_str, @ini_path)
+end sub
+
+sub DeactivatePlugin(byval handle as HWND, byval unhook_proc as boolean)
+  if is_plugin_active = false then return
+  SaveSettings()
+  is_plugin_active = false
+  ShutdownTabSearch()
+  ShutdownTabContextMenu()
+  KillTimer(handle, TAB_ANIM_TIMER_ID)
+  KillTimer(handle, MOD_POLL_TIMER_ID)
+  TabsCancelDrag(handle)
+  if GetCapture() = handle then
+    ReleaseCapture()
+  end if
+  if unhook_proc = true andalso lpMainProcData <> NULL then
+    SendMessageW(handle, AKD_SETMAINPROC, 0, cast(LPARAM, @lpMainProcData))
+    lpMainProcData = NULL
+  end if
+  UninstallThemeMenu()
+  SendMessageW(handle, AKD_SETMAININFO, MIS_TABOPTIONSMDI, cast(LPARAM, saved_tab_options))
+  if saved_main_menu <> NULL then
+    SetMenu(handle, saved_main_menu)
+    dim hMdiClient as HWND = cast(HWND, SendMessageW(handle, AKD_GETMAININFO, MI_WNDMDICLIENT, 0))
+    if hMdiClient <> NULL then
+      SendMessageW(hMdiClient, WM_MDIREFRESHMENU, 0, 0)
+    end if
+    DrawMenuBar(handle)
+    saved_main_menu = NULL
+  end if
+  title_bar_hovered_button = CustomTitleBarHoveredButton_None
+  hovered_tab = -1
+  hovered_close = -1
+  hovered_add = false
+  hovered_menu_btn = false
+  hovered_search_btn = false
+  num_tabs = 0
+  active_tab = -1
+  add_btn_has_visual = false
+  SetWindowPos(handle, NULL, 0, 0, 0, 0, SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE)
+  SendMessageW(handle, AKD_RESIZE, 0, 0)
+  ShutdownGdiPlus()
+end sub
+
+extern "C"
+sub DllAkelPadID alias "DllAkelPadID" (byval pv as PLUGINVERSION ptr) export
+  pv->dwAkelDllVersion = AKELDLL
+  pv->dwExeMinVersion3x = MAKE_IDENTIFIER(-1, -1, -1, -1)
+  pv->dwExeMinVersion4x = MAKE_IDENTIFIER(4, 9, 7, 0)
+  pv->pPluginName = @"TitleTabs"
+end sub
+
+sub Main alias "Main" (byval pd as PLUGINDATA ptr) export
+  pd->dwSupport or= PDS_NOANSI
+  if (pd->dwSupport and PDS_GETSUPPORT) <> 0 then exit sub
+  hMainWndGlobal = pd->hMainWnd
+  hInstanceGlobal = pd->hInstanceDLL
+  if is_plugin_active = true then
+    DeactivatePlugin(hMainWndGlobal, true)
+    pd->nUnload = 0
+  else
+    is_plugin_active = true
+    InitWin10APIs()
+    follow_system_theme = true
+    is_dark_theme = IsWindowsDarkMode()
+    LoadSettings()
+    saved_tab_options = cast(DWORD, SendMessageW(hMainWndGlobal, AKD_GETMAININFO, MI_TABOPTIONSMDI, 0))
+    if (saved_tab_options and TAB_VIEW_NONE) = 0 then
+      dim new_tab_opts as DWORD = (saved_tab_options and (not (TAB_VIEW_TOP or TAB_VIEW_BOTTOM))) or TAB_VIEW_NONE
+      SendMessageW(hMainWndGlobal, AKD_SETMAININFO, MIS_TABOPTIONSMDI, cast(LPARAM, new_tab_opts))
+    end if
+    saved_main_menu = cast(HMENU, SendMessageW(hMainWndGlobal, AKD_GETMAININFO, MI_MENUMAIN, 0))
+    if saved_main_menu = NULL then
+      saved_main_menu = GetMenu(hMainWndGlobal)
+    end if
+    if GetMenu(hMainWndGlobal) <> NULL then
+      SetMenu(hMainWndGlobal, NULL)
+    end if
+    InstallThemeMenu(hMainWndGlobal, saved_main_menu)
+    lpMainProcData = NULL
+    SendMessageW(hMainWndGlobal, AKD_SETMAINPROC, cast(WPARAM, @win32_custom_title_bar_example_window_callback), cast(LPARAM, @lpMainProcData))
+    SyncTabsWithAkelPad(hMainWndGlobal)
+    ApplyTheme(hMainWndGlobal, is_dark_theme)
+    SetWindowPos(hMainWndGlobal, NULL, 0, 0, 0, 0, SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE)
+    SendMessageW(hMainWndGlobal, AKD_RESIZE, 0, 0)
+    RefreshMdiChildFrames(hMainWndGlobal)
+    SetTimer(hMainWndGlobal, MOD_POLL_TIMER_ID, 300, NULL)
+    pd->nUnload = UD_NONUNLOAD_ACTIVE
+  end if
+end sub
+end extern
+--- END FILE ---
+
+--- FILE: Src\tabs.bas ---
+#include once "common.bi"
+
+dim shared drag_start_x as integer = 0
+dim shared drag_offset_x as integer = 0
+dim shared last_drag_x as integer = 0
+dim shared tab_anim_active as boolean = false
+
+sub RefreshMdiChildFrames(byval handle as HWND)
+  if is_plugin_active = false then return
+  dim nMDI as integer = cast(integer, SendMessageW(handle, AKD_GETMAININFO, MI_MDI, 0))
+  if nMDI <> WMD_MDI then return
+  dim hMdiClient as HWND = cast(HWND, SendMessageW(handle, AKD_GETMAININFO, MI_WNDMDICLIENT, 0))
+  if hMdiClient = NULL then return
+  dim hChild as HWND = GetWindow(hMdiClient, GW_CHILD)
+  do while hChild <> NULL
+    if IsWindowVisible(hChild) <> 0 andalso IsZoomed(hChild) = 0 then
+      dim st as LONG_PTR = GetWindowLongPtrW(hChild, GWL_STYLE)
+      dim req_style as LONG_PTR = WS_CAPTION or WS_SYSMENU or WS_MINIMIZEBOX or WS_MAXIMIZEBOX or WS_THICKFRAME
+      if (st and req_style) <> req_style then
+        SetWindowLongPtrW(hChild, GWL_STYLE, st or req_style)
+        SetWindowPos(hChild, NULL, 0, 0, 0, 0, SWP_FRAMECHANGED or SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE)
+      end if
+      RedrawWindow(hChild, NULL, NULL, RDW_FRAME or RDW_INVALIDATE)
+    end if
+    hChild = GetWindow(hChild, GW_HWNDNEXT)
+  loop
+end sub
+
+sub StartTabAnimation(byval handle as HWND)
+  if tab_anim_active = false then
+    SetTimer(handle, TAB_ANIM_TIMER_ID, 15, NULL)
+    tab_anim_active = true
+  end if
+end sub
+
+sub ExtractTabTitle(byval lpFrame as FRAMEDATA ptr, byval out_buf as wstring ptr, byval max_chars as integer)
+  if lpFrame = NULL orelse out_buf = NULL orelse max_chars <= 0 then return
+  dim src as const wstring ptr = @lpFrame->wszFile
+  if src[0] = 0 andalso lpFrame->ei.wszFile <> NULL then
+    src = lpFrame->ei.wszFile
+  end if
+  if src = NULL orelse src[0] = 0 then
+    lstrcpynW(out_buf, @wstr("Untitled"), max_chars)
+    return
+  end if
+  dim length_src as integer = lstrlenW(src)
+  dim last_sep as integer = -1
+  for i as integer = length_src - 1 to 0 step -1
+    if src[i] = asc("\") orelse src[i] = asc("/") then
+      last_sep = i
+      exit for
+    end if
+  next
+  if last_sep >= 0 andalso last_sep + 1 < length_src then
+    lstrcpynW(out_buf, @src[last_sep + 1], max_chars)
+  else
+    lstrcpynW(out_buf, src, max_chars)
+  end if
+end sub
+
+function GetTabsStartX(byval dpi as UINT) as integer
+  if show_tab_search = true then
+    return win32_dpi_scale(6, dpi) + win32_dpi_scale(30, dpi) + win32_dpi_scale(4, dpi) + win32_dpi_scale(24, dpi) + win32_dpi_scale(6, dpi)
+  end if
+  return win32_dpi_scale(6, dpi) + win32_dpi_scale(30, dpi) + win32_dpi_scale(6, dpi)
+end function
+
+function GetMaxTabScroll(byval handle as HWND) as integer
+  if num_tabs <= 0 then return 0
+  dim tbr as RECT = win32_titlebar_rect(handle)
+  dim btn_rects as CustomTitleBarButtonRects = win32_get_title_bar_button_rects(handle, @tbr)
+  dim dpi as UINT = 96
+  if GetDpiForWindow_ <> NULL then dpi = GetDpiForWindow_(handle)
+  dim start_x as integer = GetTabsStartX(dpi)
+  dim tab_w as integer = win32_dpi_scale(180, dpi)
+  dim tab_gap as integer = win32_dpi_scale(10, dpi)
+  dim add_w as integer = win32_dpi_scale(22, dpi)
+  dim add_gap as integer = win32_dpi_scale(10, dpi)
+  dim add_margin_r as integer = win32_dpi_scale(10, dpi)
+  dim max_add_left as integer = btn_rects.minimize.left - add_margin_r - add_w
+  dim viewport_right as integer = max_add_left - add_gap
+  dim total_end as integer = start_x + (num_tabs * tab_w) + ((num_tabs - 1) * tab_gap) + win32_dpi_scale(6, dpi)
+  dim max_s as integer = total_end - viewport_right
+  if max_s < 0 then max_s = 0
+  return max_s
+end function
+
+sub EnsureTabVisible(byval handle as HWND, byval idx as integer)
+  if idx < 0 orelse idx >= num_tabs then return
+  dim dpi as UINT = 96
+  if GetDpiForWindow_ <> NULL then dpi = GetDpiForWindow_(handle)
+  dim start_x as integer = GetTabsStartX(dpi)
+  dim add_gap as integer = win32_dpi_scale(10, dpi)
+  dim viewport_right as integer = add_btn_rect.left - add_gap
+  if tabs(idx).rect.left < start_x then
+    tab_scroll_x -= (start_x - tabs(idx).rect.left)
+    UpdateLayout(handle)
+    StartTabAnimation(handle)
+  elseif tabs(idx).rect.right + win32_dpi_scale(6, dpi) > viewport_right then
+    tab_scroll_x += (tabs(idx).rect.right + win32_dpi_scale(6, dpi) - viewport_right)
+    UpdateLayout(handle)
+    StartTabAnimation(handle)
+  end if
+end sub
+
+sub SyncTabsWithAkelPad(byval handle as HWND)
+  dim akel_frames(0 to MAX_TABS - 1) as FRAMEDATA ptr
+  dim akel_ids(0 to MAX_TABS - 1) as INT_PTR
+  dim akel_count as integer = 0
+  for idx as integer = 0 to MAX_TABS - 1
+    dim fr as FRAMEDATA ptr = cast(FRAMEDATA ptr, SendMessageW(handle, AKD_FRAMEFINDW, FWF_BYTABINDEX, cast(LPARAM, idx)))
+    if fr = NULL then exit for
+    akel_frames(akel_count) = fr
+    akel_ids(akel_count) = cast(INT_PTR, SendMessageW(handle, AKD_GETFRAMEINFO, FI_FRAMEID, cast(LPARAM, fr)))
+    akel_count += 1
+  next
+  if akel_count = 0 then
+    dim cur_fr as FRAMEDATA ptr = cast(FRAMEDATA ptr, SendMessageW(handle, AKD_FRAMEFINDW, FWF_CURRENT, 0))
+    if cur_fr <> NULL then
+      akel_frames(0) = cur_fr
+      akel_ids(0) = cast(INT_PTR, SendMessageW(handle, AKD_GETFRAMEINFO, FI_FRAMEID, cast(LPARAM, cur_fr)))
+      akel_count = 1
+    end if
+  end if
+  dim new_tabs(0 to MAX_TABS - 1) as TabItem
+  dim new_count as integer = 0
+  dim used_old(0 to MAX_TABS - 1) as boolean
+  dim added_new as boolean = false
+  for j as integer = 0 to akel_count - 1
+    if new_count >= MAX_TABS then exit for
+    dim found_i as integer = -1
+    for i as integer = 0 to num_tabs - 1
+      if used_old(i) = false andalso tabs(i).nFrameID = akel_ids(j) then
+        found_i = i
+        exit for
+      end if
+    next
+    if found_i <> -1 then
+      used_old(found_i) = true
+      new_tabs(new_count) = tabs(found_i)
+      new_tabs(new_count).lpFrame = akel_frames(j)
+      ExtractTabTitle(akel_frames(j), @new_tabs(new_count).title, 128)
+      new_tabs(new_count).is_modified = (SendMessageW(handle, AKD_GETFRAMEINFO, FI_MODIFIED, cast(LPARAM, akel_frames(j))) <> 0)
+    else
+      new_tabs(new_count).nFrameID = akel_ids(j)
+      new_tabs(new_count).lpFrame = akel_frames(j)
+      ExtractTabTitle(akel_frames(j), @new_tabs(new_count).title, 128)
+      new_tabs(new_count).is_modified = (SendMessageW(handle, AKD_GETFRAMEINFO, FI_MODIFIED, cast(LPARAM, akel_frames(j))) <> 0)
+      new_tabs(new_count).has_visual = false
+      added_new = true
+    end if
+    new_count += 1
+  next
+  dim prev_count as integer = num_tabs
+  num_tabs = new_count
+  for i as integer = 0 to num_tabs - 1
+    tabs(i) = new_tabs(i)
+  next
+  dim active_fr as FRAMEDATA ptr = cast(FRAMEDATA ptr, SendMessageW(handle, AKD_FRAMEFINDW, FWF_CURRENT, 0))
+  dim active_id as INT_PTR = 0
+  if active_fr <> NULL then
+    active_id = cast(INT_PTR, SendMessageW(handle, AKD_GETFRAMEINFO, FI_FRAMEID, cast(LPARAM, active_fr)))
+  end if
+  active_tab = -1
+  for i as integer = 0 to num_tabs - 1
+    if active_fr <> NULL andalso tabs(i).nFrameID = active_id then
+      active_tab = i
+      exit for
+    end if
+  next
+  if hovered_tab >= num_tabs then hovered_tab = -1
+  if hovered_close >= num_tabs then hovered_close = -1
+  UpdateLayout(handle)
+  if active_tab >= 0 then
+    EnsureTabVisible(handle, active_tab)
+  end if
+  if added_new = true orelse prev_count <> num_tabs then
+    StartTabAnimation(handle)
+  end if
+  RefreshMdiChildFrames(handle)
+  RefreshTabSearchList()
+  dim tbr as RECT = win32_titlebar_rect(handle)
+  InvalidateRect(handle, @tbr, FALSE)
+end sub
+
+sub PollTabsModifiedState(byval handle as HWND)
+  if is_plugin_active = false orelse num_tabs <= 0 then return
+  dim changed as boolean = false
+  for i as integer = 0 to num_tabs - 1
+    if tabs(i).lpFrame = NULL then continue for
+    if SendMessageW(handle, AKD_FRAMEISVALID, 0, cast(LPARAM, tabs(i).lpFrame)) = 0 then
+      SyncTabsWithAkelPad(handle)
+      return
+    end if
+    dim cur_mod as boolean = (SendMessageW(handle, AKD_GETFRAMEINFO, FI_MODIFIED, cast(LPARAM, tabs(i).lpFrame)) <> 0)
+    if cur_mod <> tabs(i).is_modified then
+      tabs(i).is_modified = cur_mod
+      changed = true
+    end if
+    dim cur_title as wstring * 128
+    ExtractTabTitle(tabs(i).lpFrame, @cur_title, 128)
+    if lstrcmpW(@cur_title, @tabs(i).title) <> 0 then
+      lstrcpynW(@tabs(i).title, @cur_title, 128)
+      changed = true
+    end if
+  next
+  if changed = true then
+    dim tbr as RECT = win32_titlebar_rect(handle)
+    InvalidateRect(handle, @tbr, FALSE)
+  end if
+end sub
+
+sub UpdateLayout(byval handle as HWND)
+  dim tbr as RECT = win32_titlebar_rect(handle)
+  dim btn_rects as CustomTitleBarButtonRects = win32_get_title_bar_button_rects(handle, @tbr)
+  dim dpi as UINT = 96
+  if GetDpiForWindow_ <> NULL then dpi = GetDpiForWindow_(handle)
+  dim start_y as integer = win32_dpi_scale(4, dpi)
+  dim tab_h as integer = tbr.bottom - start_y
+  dim menu_w as integer = win32_dpi_scale(30, dpi)
+  dim menu_h as integer = win32_dpi_scale(22, dpi)
+  menu_btn_rect.left = win32_dpi_scale(6, dpi)
+  menu_btn_rect.top = start_y + (tab_h - menu_h) \ 2
+  menu_btn_rect.right = menu_btn_rect.left + menu_w
+  menu_btn_rect.bottom = menu_btn_rect.top + menu_h
+  if show_tab_search = true then
+    dim search_w as integer = win32_dpi_scale(24, dpi)
+    search_btn_rect.left = menu_btn_rect.right + win32_dpi_scale(4, dpi)
+    search_btn_rect.top = start_y + (tab_h - menu_h) \ 2
+    search_btn_rect.right = search_btn_rect.left + search_w
+    search_btn_rect.bottom = search_btn_rect.top + menu_h
+  else
+    search_btn_rect.left = 0
+    search_btn_rect.top = 0
+    search_btn_rect.right = 0
+    search_btn_rect.bottom = 0
+  end if
+  dim start_x as integer = GetTabsStartX(dpi)
+  dim tab_w as integer = win32_dpi_scale(180, dpi)
+  dim tab_gap as integer = win32_dpi_scale(10, dpi)
+  dim tab_pitch as integer = tab_w + tab_gap
+  dim close_btn_size as integer = win32_dpi_scale(16, dpi)
+  dim add_w as integer = win32_dpi_scale(22, dpi)
+  dim add_gap as integer = win32_dpi_scale(10, dpi)
+  dim add_margin_r as integer = win32_dpi_scale(10, dpi)
+  dim max_add_left as integer = btn_rects.minimize.left - add_margin_r - add_w
+  if max_add_left < start_x then max_add_left = start_x
+  dim max_s as integer = GetMaxTabScroll(handle)
+  if tab_scroll_x > max_s then tab_scroll_x = max_s
+  if tab_scroll_x < 0 then tab_scroll_x = 0
+  for i as integer = 0 to num_tabs - 1
+    tabs(i).rect.left = start_x + (i * tab_pitch) - tab_scroll_x
+    tabs(i).rect.top = start_y
+    tabs(i).rect.right = tabs(i).rect.left + tab_w
+    tabs(i).rect.bottom = start_y + tab_h
+    tabs(i).close_rect.right = tabs(i).rect.right - win32_dpi_scale(8, dpi)
+    tabs(i).close_rect.left = tabs(i).close_rect.right - close_btn_size
+    tabs(i).close_rect.top = start_y + (tab_h - close_btn_size) \ 2
+    tabs(i).close_rect.bottom = tabs(i).close_rect.top + close_btn_size
+    if tabs(i).has_visual = false then
+      tabs(i).visual_x = csng(tabs(i).rect.left)
+      tabs(i).has_visual = true
+    end if
+  next
+  dim total_end as integer = start_x
+  if num_tabs > 0 then
+    total_end = start_x + (num_tabs * tab_w) + ((num_tabs - 1) * tab_gap) - tab_scroll_x
+  end if
+  dim nat_add_left as integer = total_end + add_gap
+  if nat_add_left > max_add_left then
+    add_btn_rect.left = max_add_left
+  else
+    add_btn_rect.left = nat_add_left
+  end if
+  add_btn_rect.top = start_y + (tab_h - add_w) \ 2
+  add_btn_rect.right = add_btn_rect.left + add_w
+  add_btn_rect.bottom = add_btn_rect.top + add_w
+  if add_btn_has_visual = false then
+    add_btn_visual_x = csng(add_btn_rect.left)
+    add_btn_has_visual = true
+  end if
+end sub
+
+sub TabsHandleResize(byval handle as HWND)
+  UpdateLayout(handle)
+  for i as integer = 0 to num_tabs - 1
+    tabs(i).visual_x = csng(tabs(i).rect.left)
+    tabs(i).has_visual = true
+  next
+  add_btn_visual_x = csng(add_btn_rect.left)
+  add_btn_has_visual = true
+  if tab_anim_active = true then
+    KillTimer(handle, TAB_ANIM_TIMER_ID)
+    tab_anim_active = false
+  end if
+  dim tbr as RECT = win32_titlebar_rect(handle)
+  InvalidateRect(handle, @tbr, FALSE)
+end sub
+
+sub MoveAkelTab(byval handle as HWND, byval old_idx as integer, byval new_idx as integer)
+  if old_idx = new_idx orelse old_idx < 0 orelse new_idx < 0 then return
+  dim hTab as HWND = cast(HWND, SendMessageW(handle, AKD_GETMAININFO, MI_WNDTAB, 0))
+  if hTab = NULL then return
+  dim cnt as integer = cast(integer, SendMessageW(hTab, TCM_GETITEMCOUNT, 0, 0))
+  if old_idx >= cnt orelse new_idx >= cnt then return
+  dim text_buf as wstring * 512
+  text_buf = ""
+  dim tci as AKEL_TCITEMW
+  tci.mask = TCIF_TEXT or TCIF_IMAGE or TCIF_PARAM or TCIF_STATE
+  tci.dwStateMask = &hFFFFFFFF
+  tci.pszText = @text_buf
+  tci.cchTextMax = 512
+  if SendMessageW(hTab, TCM_GETITEMW, cast(WPARAM, old_idx), cast(LPARAM, @tci)) = 0 then return
+  dim cur_sel as integer = cast(integer, SendMessageW(hTab, TCM_GETCURSEL, 0, 0))
+  if SendMessageW(hTab, TCM_DELETEITEM, cast(WPARAM, old_idx), 0) = 0 then return
+  dim inserted_idx as integer = cast(integer, SendMessageW(hTab, TCM_INSERTITEMW, cast(WPARAM, new_idx), cast(LPARAM, @tci)))
+  if inserted_idx <> -1 then
+    dim next_sel as integer = cur_sel
+    if cur_sel = old_idx then
+      next_sel = inserted_idx
+    elseif old_idx < cur_sel andalso inserted_idx >= cur_sel then
+      next_sel = cur_sel - 1
+    elseif old_idx > cur_sel andalso inserted_idx <= cur_sel then
+      next_sel = cur_sel + 1
+    end if
+    if next_sel >= 0 then
+      SendMessageW(hTab, TCM_SETCURSEL, cast(WPARAM, next_sel), 0)
+    end if
+  end if
+end sub
+
+sub ApplyDragSwaps(byval handle as HWND)
+  if is_dragging_tab = false orelse drag_moved = false then return
+  if drag_tab_index < 0 orelse drag_tab_index >= num_tabs then return
+  dim tab_w as integer = tabs(drag_tab_index).rect.right - tabs(drag_tab_index).rect.left
+  dim swapped as boolean = false
+  do while drag_tab_index > 0
+    dim prev_center as integer = (tabs(drag_tab_index - 1).rect.left + tabs(drag_tab_index - 1).rect.right) \ 2
+    if drag_current_x < prev_center then
+      dim old_idx as integer = drag_tab_index
+      dim tmp as TabItem = tabs(drag_tab_index)
+      tabs(drag_tab_index) = tabs(drag_tab_index - 1)
+      tabs(drag_tab_index - 1) = tmp
+      drag_tab_index -= 1
+      MoveAkelTab(handle, old_idx, drag_tab_index)
+      active_tab = drag_tab_index
+      hovered_tab = drag_tab_index
+      UpdateLayout(handle)
+      swapped = true
+    else
+      exit do
+    end if
+  loop
+  do while drag_tab_index < num_tabs - 1
+    dim next_center as integer = (tabs(drag_tab_index + 1).rect.left + tabs(drag_tab_index + 1).rect.right) \ 2
+    if (drag_current_x + tab_w) > next_center then
+      dim old_idx as integer = drag_tab_index
+      dim tmp as TabItem = tabs(drag_tab_index)
+      tabs(drag_tab_index) = tabs(drag_tab_index + 1)
+      tabs(drag_tab_index + 1) = tmp
+      drag_tab_index += 1
+      MoveAkelTab(handle, old_idx, drag_tab_index)
+      active_tab = drag_tab_index
+      hovered_tab = drag_tab_index
+      UpdateLayout(handle)
+      swapped = true
+    else
+      exit do
+    end if
+  loop
+  if swapped = true then
+    StartTabAnimation(handle)
+  end if
+end sub
+
+sub TabsUpdateAnimation(byval handle as HWND)
+  dim still_animating as boolean = false
+  if is_dragging_tab = true andalso drag_moved = true andalso drag_tab_index >= 0 andalso drag_tab_index < num_tabs then
+    dim dpi as UINT = 96
+    if GetDpiForWindow_ <> NULL then dpi = GetDpiForWindow_(handle)
+    dim start_x as integer = GetTabsStartX(dpi)
+    dim tabs_limit as integer = add_btn_rect.left - win32_dpi_scale(6, dpi)
+    dim max_s as integer = GetMaxTabScroll(handle)
+    dim scrolled as boolean = false
+    if last_drag_x < start_x + win32_dpi_scale(18, dpi) andalso tab_scroll_x > 0 then
+      tab_scroll_x -= win32_dpi_scale(10, dpi)
+      if tab_scroll_x < 0 then tab_scroll_x = 0
+      scrolled = true
+    elseif last_drag_x > tabs_limit - win32_dpi_scale(18, dpi) andalso tab_scroll_x < max_s then
+      tab_scroll_x += win32_dpi_scale(10, dpi)
+      if tab_scroll_x > max_s then tab_scroll_x = max_s
+      scrolled = true
+    end if
+    if scrolled = true then
+      UpdateLayout(handle)
+      ApplyDragSwaps(handle)
+      still_animating = true
+    end if
+  end if
+  for i as integer = 0 to num_tabs - 1
+    if is_dragging_tab andalso drag_moved andalso cbool(i = drag_tab_index) then
+      tabs(i).visual_x = csng(drag_current_x)
+    else
+      dim target_x as single = csng(tabs(i).rect.left)
+      dim diff as single = target_x - tabs(i).visual_x
+      if abs(diff) <= 0.75! then
+        tabs(i).visual_x = target_x
+      else
+        tabs(i).visual_x += diff * 0.32!
+        still_animating = true
+      end if
+    end if
+  next
+  dim add_target as single = csng(add_btn_rect.left)
+  dim add_diff as single = add_target - add_btn_visual_x
+  if abs(add_diff) <= 0.75! then
+    add_btn_visual_x = add_target
+  else
+    add_btn_visual_x += add_diff * 0.32!
+    still_animating = true
+  end if
+  if still_animating = false then
+    KillTimer(handle, TAB_ANIM_TIMER_ID)
+    tab_anim_active = false
+  end if
+  dim tbr as RECT = win32_titlebar_rect(handle)
+  InvalidateRect(handle, @tbr, FALSE)
+end sub
+
+sub TabsHandleMouseMove(byval handle as HWND, byval cursor_point as POINT)
+  dim tbr as RECT = win32_titlebar_rect(handle)
+  dim btn_rects as CustomTitleBarButtonRects = win32_get_title_bar_button_rects(handle, @tbr)
+  dim dpi as UINT = 96
+  if GetDpiForWindow_ <> NULL then dpi = GetDpiForWindow_(handle)
+  dim start_x as integer = GetTabsStartX(dpi)
+  dim clip_left as integer = start_x - win32_dpi_scale(4, dpi)
+  dim strip_limit as integer = btn_rects.minimize.left - win32_dpi_scale(6, dpi)
+  dim tabs_limit as integer = add_btn_rect.left - win32_dpi_scale(4, dpi)
+  if is_dragging_tab = true andalso drag_tab_index >= 0 andalso drag_tab_index < num_tabs then
+    last_drag_x = cursor_point.x
+    if drag_moved = false then
+      if abs(cursor_point.x - drag_start_x) >= win32_dpi_scale(4, dpi) then
+        drag_moved = true
+      end if
+    end if
+    if drag_moved = true then
+      dim tab_w as integer = tabs(drag_tab_index).rect.right - tabs(drag_tab_index).rect.left
+      dim min_x as integer = start_x
+      if num_tabs > 0 andalso tabs(0).rect.left > min_x then min_x = tabs(0).rect.left
+      dim max_x as integer = tabs_limit - tab_w - win32_dpi_scale(4, dpi)
+      if num_tabs > 0 andalso tabs(num_tabs - 1).rect.left < max_x then max_x = tabs(num_tabs - 1).rect.left
+      if max_x < min_x then max_x = min_x
+      dim new_x as integer = cursor_point.x - drag_offset_x
+      if new_x < min_x then new_x = min_x
+      if new_x > max_x then new_x = max_x
+      drag_current_x = new_x
+      tabs(drag_tab_index).visual_x = csng(drag_current_x)
+      ApplyDragSwaps(handle)
+      if tab_scroll_x > 0 andalso last_drag_x < start_x + win32_dpi_scale(18, dpi) then
+        StartTabAnimation(handle)
+      elseif tab_scroll_x < GetMaxTabScroll(handle) andalso last_drag_x > tabs_limit - win32_dpi_scale(18, dpi) then
+        StartTabAnimation(handle)
+      end if
+      InvalidateRect(handle, @tbr, FALSE)
+    end if
+    return
+  end if
+  dim new_hovered_tab as integer = -1
+  dim new_hovered_close as integer = -1
+  dim new_hovered_add as boolean = false
+  dim new_hovered_menu as boolean = false
+  dim new_hovered_search as boolean = false
+  if cursor_point.x < strip_limit andalso cursor_point.y >= tbr.top andalso cursor_point.y < tbr.bottom then
+    if PtInRect(@menu_btn_rect, cursor_point) <> 0 then
+      new_hovered_menu = true
+    elseif show_tab_search = true andalso PtInRect(@search_btn_rect, cursor_point) <> 0 then
+      new_hovered_search = true
+    elseif PtInRect(@add_btn_rect, cursor_point) <> 0 then
+      new_hovered_add = true
+    elseif cursor_point.x >= clip_left andalso cursor_point.x < tabs_limit then
+      for i as integer = 0 to num_tabs - 1
+        if PtInRect(@tabs(i).close_rect, cursor_point) <> 0 then
+          new_hovered_tab = i
+          new_hovered_close = i
+        elseif PtInRect(@tabs(i).rect, cursor_point) <> 0 then
+          new_hovered_tab = i
+        end if
+      next
+    end if
+  end if
+  dim state_changed as boolean = false
+  if new_hovered_tab <> hovered_tab then state_changed = true
+  if new_hovered_close <> hovered_close then state_changed = true
+  if new_hovered_add <> hovered_add then state_changed = true
+  if new_hovered_menu <> hovered_menu_btn then state_changed = true
+  if new_hovered_search <> hovered_search_btn then state_changed = true
+  if state_changed = true then
+    hovered_tab = new_hovered_tab
+    hovered_close = new_hovered_close
+    hovered_add = new_hovered_add
+    hovered_menu_btn = new_hovered_menu
+    hovered_search_btn = new_hovered_search
+    InvalidateRect(handle, @tbr, FALSE)
+  end if
+end sub
+
+sub TabsHandleMouseLeave(byval handle as HWND)
+  if is_dragging_tab = true then return
+  dim state_changed as boolean = false
+  if hovered_tab <> -1 then state_changed = true
+  if hovered_close <> -1 then state_changed = true
+  if hovered_add = true then state_changed = true
+  if hovered_menu_btn = true then state_changed = true
+  if hovered_search_btn = true then state_changed = true
+  if state_changed = true then
+    hovered_tab = -1
+    hovered_close = -1
+    hovered_add = false
+    hovered_menu_btn = false
+    hovered_search_btn = false
+    dim tbr as RECT = win32_titlebar_rect(handle)
+    InvalidateRect(handle, @tbr, FALSE)
+  end if
+end sub
+
+sub TabsHandleLeftDown(byval handle as HWND, byval cursor_point as POINT)
+  TabsHandleMouseMove(handle, cursor_point)
+  if hovered_menu_btn = true then
+    dim tbr as RECT = win32_titlebar_rect(handle)
+    dim pt as POINT
+    pt.x = menu_btn_rect.left
+    pt.y = tbr.bottom
+    ClientToScreen(handle, @pt)
+    ShowAkelMainMenu(handle, pt.x, pt.y)
+    TabsHandleMouseLeave(handle)
+  elseif hovered_search_btn = true andalso show_tab_search = true then
+    if ShouldSuppressSearchReopen() = false then
+      ToggleTabSearch(handle)
+    end if
+  elseif hovered_close <> -1 then
+    dim tc as integer = hovered_close
+    dim target_fr as FRAMEDATA ptr = tabs(tc).lpFrame
+    if target_fr <> NULL then
+      SendMessageW(handle, AKD_FRAMEDESTROY, 0, cast(LPARAM, target_fr))
+      SyncTabsWithAkelPad(handle)
+    end if
+  elseif hovered_tab <> -1 then
+    dim target_fr as FRAMEDATA ptr = tabs(hovered_tab).lpFrame
+    if hovered_tab <> active_tab andalso target_fr <> NULL then
+      SendMessageW(handle, AKD_FRAMEACTIVATE, 0, cast(LPARAM, target_fr))
+    end if
+    active_tab = hovered_tab
+    is_dragging_tab = true
+    drag_tab_index = active_tab
+    drag_start_x = cursor_point.x
+    last_drag_x = cursor_point.x
+    drag_offset_x = cursor_point.x - tabs(active_tab).rect.left
+    drag_current_x = tabs(active_tab).rect.left
+    drag_moved = false
+    SetCapture(handle)
+    dim tbr as RECT = win32_titlebar_rect(handle)
+    InvalidateRect(handle, @tbr, FALSE)
+  elseif hovered_add = true then
+    SendMessageW(handle, WM_COMMAND, IDM_FILE_NEW, 0)
+    SyncTabsWithAkelPad(handle)
+  end if
+end sub
+
+sub TabsHandleLeftUp(byval handle as HWND, byval cursor_point as POINT)
+  if is_dragging_tab = true then
+    dim dropped_idx as integer = drag_tab_index
+    dim had_moved as boolean = drag_moved
+    is_dragging_tab = false
+    drag_tab_index = -1
+    drag_moved = false
+    if GetCapture() = handle then
+      ReleaseCapture()
+    end if
+    if had_moved = true andalso dropped_idx >= 0 andalso dropped_idx < num_tabs then
+      tabs(dropped_idx).visual_x = csng(drag_current_x)
+      StartTabAnimation(handle)
+    elseif dropped_idx >= 0 andalso dropped_idx < num_tabs then
+      EnsureTabVisible(handle, dropped_idx)
+    end if
+    TabsHandleMouseMove(handle, cursor_point)
+    dim tbr as RECT = win32_titlebar_rect(handle)
+    InvalidateRect(handle, @tbr, FALSE)
+  end if
+end sub
+
+function TabsHandleRightUp(byval handle as HWND, byval cursor_point as POINT) as boolean
+  dim tbr as RECT = win32_titlebar_rect(handle)
+  dim btn_rects as CustomTitleBarButtonRects = win32_get_title_bar_button_rects(handle, @tbr)
+  dim dpi as UINT = 96
+  if GetDpiForWindow_ <> NULL then dpi = GetDpiForWindow_(handle)
+  dim start_x as integer = GetTabsStartX(dpi)
+  dim clip_left as integer = start_x - win32_dpi_scale(4, dpi)
+  dim strip_limit as integer = btn_rects.minimize.left - win32_dpi_scale(6, dpi)
+  dim tabs_limit as integer = add_btn_rect.left - win32_dpi_scale(4, dpi)
+  if tabs_limit > strip_limit then tabs_limit = strip_limit
+  dim hit_tab as integer = -1
+  if cursor_point.y >= tbr.top andalso cursor_point.y < tbr.bottom andalso cursor_point.x >= clip_left andalso cursor_point.x < tabs_limit then
+    for i as integer = 0 to num_tabs - 1
+      if PtInRect(@tabs(i).rect, cursor_point) <> 0 then
+        hit_tab = i
+        exit for
+      end if
+    next
+  end if
+  if hit_tab <> -1 then
+    TabsCancelDrag(handle)
+    dim pt as POINT = cursor_point
+    ClientToScreen(handle, @pt)
+    ShowTabContextMenu(handle, hit_tab, pt.x, pt.y)
+    return true
+  end if
+  return false
+end function
+
+sub TabsHandleMouseWheel(byval handle as HWND, byval delta as integer, byval cursor_point as POINT)
+  dim max_s as integer = GetMaxTabScroll(handle)
+  if max_s <= 0 then return
+  dim dpi as UINT = 96
+  if GetDpiForWindow_ <> NULL then dpi = GetDpiForWindow_(handle)
+  dim step_px as integer = (delta * win32_dpi_scale(80, dpi)) \ 120
+  if step_px = 0 then
+    step_px = iif(delta > 0, win32_dpi_scale(40, dpi), -win32_dpi_scale(40, dpi))
+  end if
+  dim new_scroll as integer = tab_scroll_x + step_px
+  if new_scroll < 0 then new_scroll = 0
+  if new_scroll > max_s then new_scroll = max_s
+  if new_scroll <> tab_scroll_x then
+    tab_scroll_x = new_scroll
+    UpdateLayout(handle)
+    StartTabAnimation(handle)
+    TabsHandleMouseMove(handle, cursor_point)
+    dim tbr as RECT = win32_titlebar_rect(handle)
+    InvalidateRect(handle, @tbr, FALSE)
+  end if
+end sub
+
+sub TabsCancelDrag(byval handle as HWND)
+  if is_dragging_tab = true then
+    dim dropped_idx as integer = drag_tab_index
+    dim had_moved as boolean = drag_moved
+    is_dragging_tab = false
+    drag_tab_index = -1
+    drag_moved = false
+    if had_moved = true andalso dropped_idx >= 0 andalso dropped_idx < num_tabs then
+      tabs(dropped_idx).visual_x = csng(drag_current_x)
+      StartTabAnimation(handle)
+    end if
+    dim tbr as RECT = win32_titlebar_rect(handle)
+    InvalidateRect(handle, @tbr, FALSE)
+  end if
+end sub
+--- END FILE ---
+
+--- FILE: Src\tab_context_menu.bas ---
+#include once "common.bi"
+
+#define IDC_RENAME_LABEL 101
+#define IDC_RENAME_EDIT 102
+#define IDC_RENAME_OK 1
+#define IDC_RENAME_CANCEL 2
+
+type WIN32_DROPFILES
+  pFiles as DWORD
+  pt as POINT
+  fNC as BOOL
+  fWide as BOOL
+end type
+
+type RENAME_DLG_STATE
+  folder_path as wstring ptr
+  old_name as wstring ptr
+  out_name as wstring ptr
+  accepted as boolean
+  closed as boolean
+  hFont as HFONT
+  hBgBrush as HBRUSH
+  hEditBrush as HBRUSH
+  hEdit as HWND
+end type
+
+dim shared rename_class_registered as boolean = false
+
+function GetFrameFilePathPtr(byval fr as FRAMEDATA ptr) as wstring ptr
+  if fr = NULL then return NULL
+  if fr->wszFile[0] <> 0 then return @fr->wszFile
+  if fr->ei.wszFile <> NULL andalso fr->ei.wszFile[0] <> 0 then return cast(wstring ptr, fr->ei.wszFile)
+  return NULL
+end function
+
+sub SplitFilePath(byval full_path as wstring ptr, byval out_folder as wstring ptr, byval out_name as wstring ptr, byval max_chars as integer)
+  if out_folder <> NULL andalso max_chars > 0 then out_folder[0] = 0
+  if out_name <> NULL andalso max_chars > 0 then out_name[0] = 0
+  if full_path = NULL orelse full_path[0] = 0 then return
+  dim length_p as integer = lstrlenW(full_path)
+  dim last_sep as integer = -1
+  for i as integer = length_p - 1 to 0 step -1
+    if full_path[i] = asc("\") orelse full_path[i] = asc("/") then
+      last_sep = i
+      exit for
+    end if
+  next
+  if last_sep >= 0 then
+    if out_name <> NULL andalso last_sep + 1 < length_p then
+      lstrcpynW(out_name, @full_path[last_sep + 1], max_chars)
+    end if
+    if out_folder <> NULL then
+      dim copy_len as integer = last_sep
+      if last_sep = 2 andalso full_path[1] = asc(":") then
+        copy_len = 3
+      elseif last_sep = 0 then
+        copy_len = 1
+      end if
+      if copy_len >= max_chars then copy_len = max_chars - 1
+      for i as integer = 0 to copy_len - 1
+        out_folder[i] = full_path[i]
+      next
+      out_folder[copy_len] = 0
+    end if
+  else
+    if out_name <> NULL then
+      lstrcpynW(out_name, full_path, max_chars)
+    end if
+  end if
+end sub
+
+sub BuildPathWithFile(byval folder_path as wstring ptr, byval file_name as wstring ptr, byval out_path as wstring ptr, byval max_chars as integer)
+  if out_path = NULL orelse max_chars <= 0 then return
+  out_path[0] = 0
+  if folder_path = NULL orelse file_name = NULL then return
+  lstrcpynW(out_path, folder_path, max_chars)
+  dim flen as integer = lstrlenW(out_path)
+  if flen > 0 andalso flen + 1 < max_chars then
+    if out_path[flen - 1] <> asc("\") andalso out_path[flen - 1] <> asc("/") then
+      out_path[flen] = asc("\")
+      out_path[flen + 1] = 0
+      flen += 1
+    end if
+  end if
+  if flen < max_chars - 1 then
+    lstrcpynW(@out_path[flen], file_name, max_chars - flen)
+  end if
+end sub
+
+sub CopyTextToClipboard(byval handle as HWND, byval text_ptr as wstring ptr)
+  if text_ptr = NULL then return
+  if OpenClipboard(handle) = 0 then return
+  EmptyClipboard()
+  dim ch_len as integer = lstrlenW(text_ptr)
+  dim bytes as SIZE_T = culng(ch_len + 1) * 2
+  dim hMem as HGLOBAL = GlobalAlloc(GMEM_MOVEABLE, bytes)
+  if hMem <> NULL then
+    dim pMem as any ptr = GlobalLock(hMem)
+    if pMem <> NULL then
+      lstrcpyW(cast(wstring ptr, pMem), text_ptr)
+      GlobalUnlock(hMem)
+      if SetClipboardData(CF_UNICODETEXT, hMem) = NULL then
+        GlobalFree(hMem)
+      end if
+    else
+      GlobalFree(hMem)
+    end if
+  end if
+  CloseClipboard()
+end sub
+
+sub OpenFolderInCmd(byval handle as HWND, byval folder_path as wstring ptr)
+  if folder_path = NULL orelse folder_path[0] = 0 then return
+  ShellExecuteW(handle, @wstr("open"), @wstr("cmd.exe"), NULL, folder_path, SW_SHOWNORMAL)
+end sub
+
+sub OpenFolderInExplorer(byval handle as HWND, byval full_path as wstring ptr, byval folder_path as wstring ptr)
+  if full_path <> NULL andalso full_path[0] <> 0 then
+    dim params as wstring * 540
+    lstrcpyW(@params, @wstr("/select,"""))
+    lstrcpynW(@params[9], full_path, 520)
+    lstrcatW(@params, @wstr(""""))
+    ShellExecuteW(handle, @wstr("open"), @wstr("explorer.exe"), @params, NULL, SW_SHOWNORMAL)
+  elseif folder_path <> NULL andalso folder_path[0] <> 0 then
+    ShellExecuteW(handle, @wstr("open"), @wstr("explorer.exe"), folder_path, NULL, SW_SHOWNORMAL)
+  end if
+end sub
+
+sub CloseTabGroup(byval handle as HWND, byval tab_idx as integer, byval mode as integer)
+  if tab_idx < 0 orelse tab_idx >= num_tabs then return
+  dim keep_fr as FRAMEDATA ptr = tabs(tab_idx).lpFrame
+  dim targets(0 to MAX_TABS - 1) as FRAMEDATA ptr
+  dim target_count as integer = 0
+  dim active_will_close as boolean = false
+  for i as integer = 0 to num_tabs - 1
+    dim should_close as boolean = false
+    if mode = 1 andalso i < tab_idx then
+      should_close = true
+    elseif mode = 2 andalso i > tab_idx then
+      should_close = true
+    elseif mode = 3 andalso i <> tab_idx then
+      should_close = true
+    end if
+    if should_close = true andalso tabs(i).lpFrame <> NULL then
+      targets(target_count) = tabs(i).lpFrame
+      target_count += 1
+      if i = active_tab then active_will_close = true
+    end if
+  next
+  if target_count <= 0 then return
+  if active_will_close = true andalso keep_fr <> NULL then
+    SendMessageW(handle, AKD_FRAMEACTIVATE, 0, cast(LPARAM, keep_fr))
+  end if
+  for i as integer = 0 to target_count - 1
+    if SendMessageW(handle, AKD_FRAMEISVALID, 0, cast(LPARAM, targets(i))) <> 0 then
+      SendMessageW(handle, AKD_FRAMEDESTROY, 0, cast(LPARAM, targets(i)))
+    end if
+  next
+  SyncTabsWithAkelPad(handle)
+end sub
+
+sub SaveTabDocument(byval handle as HWND, byval tab_idx as integer, byval save_as as boolean)
+  if tab_idx < 0 orelse tab_idx >= num_tabs then return
+  dim target_fr as FRAMEDATA ptr = tabs(tab_idx).lpFrame
+  if target_fr = NULL then return
+  if tab_idx <> active_tab then
+    SendMessageW(handle, AKD_FRAMEACTIVATE, 0, cast(LPARAM, target_fr))
+  end if
+  dim cmd_id as WPARAM = iif(save_as = true, IDM_FILE_SAVEAS, IDM_FILE_SAVE)
+  SendMessageW(handle, WM_COMMAND, cmd_id, 0)
+  SyncTabsWithAkelPad(handle)
+end sub
+
+function HasInvalidFileNameChars(byval name_ptr as wstring ptr) as boolean
+  if name_ptr = NULL then return true
+  dim length_n as integer = lstrlenW(name_ptr)
+  if length_n <= 0 then return true
+  for i as integer = 0 to length_n - 1
+    dim ch as ushort = name_ptr[i]
+    if ch < 32 then return true
+    select case ch
+      case asc("\"), asc("/"), asc(":"), asc("*"), asc("?"), asc(""""), asc("<"), asc(">"), asc("|")
+        return true
+    end select
+  next
+  if lstrcmpW(name_ptr, @wstr(".")) = 0 orelse lstrcmpW(name_ptr, @wstr("..")) = 0 then return true
+  return false
+end function
+
+sub TrimWhitespace(byval buf as wstring ptr)
+  if buf = NULL then return
+  dim length_b as integer = lstrlenW(buf)
+  dim start_i as integer = 0
+  do while start_i < length_b andalso (buf[start_i] = 32 orelse buf[start_i] = 9)
+    start_i += 1
+  loop
+  dim end_i as integer = length_b - 1
+  do while end_i >= start_i andalso (buf[end_i] = 32 orelse buf[end_i] = 9)
+    end_i -= 1
+  loop
+  dim out_i as integer = 0
+  for i as integer = start_i to end_i
+    buf[out_i] = buf[i]
+    out_i += 1
+  next
+  buf[out_i] = 0
+end sub
+
+function RenameDialogWndProc stdcall(byval hwnd as HWND, byval message as UINT, byval w_param as WPARAM, byval l_param as LPARAM) as LRESULT
+  dim st as RENAME_DLG_STATE ptr = cast(RENAME_DLG_STATE ptr, GetWindowLongPtrW(hwnd, GWLP_USERDATA))
+  select case message
+    case WM_CREATE
+      dim cs as CREATESTRUCTW ptr = cast(CREATESTRUCTW ptr, l_param)
+      if cs <> NULL then
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, cast(LONG_PTR, cs->lpCreateParams))
+      end if
+      return 0
+    case WM_CTLCOLORDLG
+      if st <> NULL andalso st->hBgBrush <> NULL then
+        return cast(LRESULT, st->hBgBrush)
+      end if
+    case WM_CTLCOLORSTATIC
+      if st <> NULL andalso st->hBgBrush <> NULL then
+        dim hdc as HDC = cast(HDC, w_param)
+        dim txt_col as COLORREF = iif(is_dark_theme = true, RGB(240, 240, 240), RGB(25, 25, 25))
+        dim bg_col as COLORREF = iif(is_dark_theme = true, RGB(34, 34, 34), RGB(248, 248, 248))
+        SetTextColor(hdc, txt_col)
+        SetBkColor(hdc, bg_col)
+        return cast(LRESULT, st->hBgBrush)
+      end if
+    case WM_CTLCOLOREDIT
+      if st <> NULL andalso st->hEditBrush <> NULL then
+        dim hdc as HDC = cast(HDC, w_param)
+        dim txt_col as COLORREF = iif(is_dark_theme = true, RGB(240, 240, 240), RGB(25, 25, 25))
+        dim ed_col as COLORREF = iif(is_dark_theme = true, RGB(48, 48, 48), RGB(255, 255, 255))
+        SetTextColor(hdc, txt_col)
+        SetBkColor(hdc, ed_col)
+        return cast(LRESULT, st->hEditBrush)
+      end if
+    case WM_COMMAND
+      dim cmd_id as WORD = LOWORD(w_param)
+      if cmd_id = IDC_RENAME_OK andalso st <> NULL then
+        dim buf as wstring * 260
+        buf = ""
+        if st->hEdit <> NULL then
+          GetWindowTextW(st->hEdit, @buf, 260)
+        end if
+        TrimWhitespace(@buf)
+        if HasInvalidFileNameChars(@buf) = true then
+          MessageBoxW(hwnd, @wstr("Invalid file name."), @wstr("Rename"), MB_OK or MB_ICONWARNING)
+          if st->hEdit <> NULL then SetFocus(st->hEdit)
+          return 0
+        end if
+        if lstrcmpW(@buf, st->old_name) = 0 then
+          st->accepted = false
+          st->closed = true
+          return 0
+        end if
+        dim old_full as wstring * 520
+        dim new_full as wstring * 520
+        BuildPathWithFile(st->folder_path, st->old_name, @old_full, 520)
+        BuildPathWithFile(st->folder_path, @buf, @new_full, 520)
+        if lstrcmpiW(@old_full, @new_full) <> 0 then
+          if GetFileAttributesW(@new_full) <> INVALID_FILE_ATTRIBUTES then
+            MessageBoxW(hwnd, @wstr("A file with that name already exists."), @wstr("Rename"), MB_OK or MB_ICONWARNING)
+            if st->hEdit <> NULL then SetFocus(st->hEdit)
+            return 0
+          end if
+        end if
+        lstrcpynW(st->out_name, @buf, 260)
+        st->accepted = true
+        st->closed = true
+        return 0
+      elseif cmd_id = IDC_RENAME_CANCEL andalso st <> NULL then
+        st->accepted = false
+        st->closed = true
+        return 0
+      end if
+    case WM_CLOSE
+      if st <> NULL then
+        st->accepted = false
+        st->closed = true
+      end if
+      return 0
+  end select
+  return DefWindowProcW(hwnd, message, w_param, l_param)
+end function
+
+sub EnsureRenameClassRegistered()
+  if rename_class_registered = true then return
+  dim wc as WNDCLASSEXW
+  wc.cbSize = sizeof(WNDCLASSEXW)
+  wc.style = 0
+  wc.lpfnWndProc = @RenameDialogWndProc
+  wc.cbClsExtra = 0
+  wc.cbWndExtra = 0
+  wc.hInstance = hInstanceGlobal
+  wc.hIcon = NULL
+  wc.hCursor = LoadCursorW(NULL, cast(wstring ptr, IDC_ARROW))
+  wc.hbrBackground = NULL
+  wc.lpszMenuName = NULL
+  wc.lpszClassName = @wstr("TitleTabsRenameDlg")
+  wc.hIconSm = NULL
+  if RegisterClassExW(@wc) <> 0 then
+    rename_class_registered = true
+  end if
+end sub
+
+function ShowRenameDialog(byval owner as HWND, byval folder_path as wstring ptr, byval old_name as wstring ptr, byval out_name as wstring ptr) as boolean
+  EnsureRenameClassRegistered()
+  if rename_class_registered = false then return false
+  dim dpi as UINT = 96
+  if owner <> NULL andalso GetDpiForWindow_ <> NULL then
+    dpi = GetDpiForWindow_(owner)
+  end if
+  dim dlg_w as integer = win32_dpi_scale(420, dpi)
+  dim dlg_h as integer = win32_dpi_scale(144, dpi)
+  dim pos_x as integer = 100
+  dim pos_y as integer = 100
+  if owner <> NULL then
+    dim rc_owner as RECT
+    GetWindowRect(owner, @rc_owner)
+    pos_x = rc_owner.left + ((rc_owner.right - rc_owner.left - dlg_w) \ 2)
+    pos_y = rc_owner.top + ((rc_owner.bottom - rc_owner.top - dlg_h) \ 2)
+  end if
+  dim st as RENAME_DLG_STATE
+  st.folder_path = folder_path
+  st.old_name = old_name
+  st.out_name = out_name
+  st.accepted = false
+  st.closed = false
+  dim bg_col as COLORREF = iif(is_dark_theme = true, RGB(34, 34, 34), RGB(248, 248, 248))
+  dim ed_col as COLORREF = iif(is_dark_theme = true, RGB(48, 48, 48), RGB(255, 255, 255))
+  st.hBgBrush = CreateSolidBrush(bg_col)
+  st.hEditBrush = CreateSolidBrush(ed_col)
+  st.hFont = CreateFontW(win32_dpi_scale(14, dpi), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH or FF_DONTCARE, @wstr("Segoe UI"))
+  st.hEdit = NULL
+  dim hDlg as HWND = CreateWindowExW(WS_EX_DLGMODALFRAME, @wstr("TitleTabsRenameDlg"), @wstr("Rename File"), WS_POPUP or WS_CAPTION or WS_SYSMENU, pos_x, pos_y, dlg_w, dlg_h, owner, NULL, hInstanceGlobal, @st)
+  if hDlg = NULL then
+    if st.hFont <> NULL then DeleteObject(st.hFont)
+    if st.hBgBrush <> NULL then DeleteObject(st.hBgBrush)
+    if st.hEditBrush <> NULL then DeleteObject(st.hEditBrush)
+    return false
+  end if
+  if is_dark_theme = true andalso DwmSetWindowAttribute_ <> NULL then
+    dim dark_val as BOOL = TRUE
+    DwmSetWindowAttribute_(hDlg, 20, @dark_val, sizeof(dark_val))
+    DwmSetWindowAttribute_(hDlg, 19, @dark_val, sizeof(dark_val))
+  end if
+  dim rc_cl as RECT
+  GetClientRect(hDlg, @rc_cl)
+  dim cl_w as integer = rc_cl.right - rc_cl.left
+  dim cl_h as integer = rc_cl.bottom - rc_cl.top
+  dim pad as integer = win32_dpi_scale(14, dpi)
+  dim hLbl as HWND = CreateWindowExW(0, @wstr("STATIC"), @wstr("New file name (with extension):"), WS_CHILD or WS_VISIBLE or SS_LEFT, pad, win32_dpi_scale(12, dpi), cl_w - (pad * 2), win32_dpi_scale(18, dpi), hDlg, cast(HMENU, IDC_RENAME_LABEL), hInstanceGlobal, NULL)
+  st.hEdit = CreateWindowExW(WS_EX_CLIENTEDGE, @wstr("EDIT"), @wstr(""), WS_CHILD or WS_VISIBLE or WS_TABSTOP or ES_AUTOHSCROLL, pad, win32_dpi_scale(34, dpi), cl_w - (pad * 2), win32_dpi_scale(24, dpi), hDlg, cast(HMENU, IDC_RENAME_EDIT), hInstanceGlobal, NULL)
+  dim btn_w as integer = win32_dpi_scale(82, dpi)
+  dim btn_h as integer = win32_dpi_scale(26, dpi)
+  dim btn_y as integer = cl_h - pad - btn_h
+  dim hCancel as HWND = CreateWindowExW(0, @wstr("BUTTON"), @wstr("Cancel"), WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_PUSHBUTTON, cl_w - pad - btn_w, btn_y, btn_w, btn_h, hDlg, cast(HMENU, IDC_RENAME_CANCEL), hInstanceGlobal, NULL)
+  dim hOk as HWND = CreateWindowExW(0, @wstr("BUTTON"), @wstr("OK"), WS_CHILD or WS_VISIBLE or WS_TABSTOP or BS_DEFPUSHBUTTON, cl_w - pad - (btn_w * 2) - win32_dpi_scale(8, dpi), btn_y, btn_w, btn_h, hDlg, cast(HMENU, IDC_RENAME_OK), hInstanceGlobal, NULL)
+  if st.hFont <> NULL then
+    if hLbl <> NULL then SendMessageW(hLbl, WM_SETFONT, cast(WPARAM, st.hFont), TRUE)
+    if st.hEdit <> NULL then SendMessageW(st.hEdit, WM_SETFONT, cast(WPARAM, st.hFont), TRUE)
+    if hOk <> NULL then SendMessageW(hOk, WM_SETFONT, cast(WPARAM, st.hFont), TRUE)
+    if hCancel <> NULL then SendMessageW(hCancel, WM_SETFONT, cast(WPARAM, st.hFont), TRUE)
+  end if
+  if st.hEdit <> NULL andalso old_name <> NULL then
+    SetWindowTextW(st.hEdit, old_name)
+  end if
+  if owner <> NULL then EnableWindow(owner, FALSE)
+  ShowWindow(hDlg, SW_SHOW)
+  if st.hEdit <> NULL then
+    SetFocus(st.hEdit)
+    SendMessageW(st.hEdit, EM_SETSEL, 0, -1)
+  end if
+  dim msg as MSG
+  do while st.closed = false andalso GetMessageW(@msg, NULL, 0, 0) > 0
+    if IsDialogMessageW(hDlg, @msg) = 0 then
+      TranslateMessage(@msg)
+      DispatchMessageW(@msg)
+    end if
+  loop
+  if owner <> NULL then
+    EnableWindow(owner, TRUE)
+    SetForegroundWindow(owner)
+  end if
+  DestroyWindow(hDlg)
+  if st.hFont <> NULL then DeleteObject(st.hFont)
+  if st.hBgBrush <> NULL then DeleteObject(st.hBgBrush)
+  if st.hEditBrush <> NULL then DeleteObject(st.hEditBrush)
+  return st.accepted
+end function
+
+sub OpenFileViaDropFiles(byval handle as HWND, byval file_path as wstring ptr)
+  if handle = NULL orelse file_path = NULL then return
+  dim path_len as integer = lstrlenW(file_path)
+  if path_len <= 0 then return
+  dim hdr_sz as integer = sizeof(WIN32_DROPFILES)
+  dim total_bytes as SIZE_T = culng(hdr_sz) + culng(path_len + 2) * 2
+  dim hDrop as HGLOBAL = GlobalAlloc(GMEM_MOVEABLE or GMEM_ZEROINIT, total_bytes)
+  if hDrop = NULL then return
+  dim pMem as any ptr = GlobalLock(hDrop)
+  if pMem = NULL then
+    GlobalFree(hDrop)
+    return
+  end if
+  dim df as WIN32_DROPFILES ptr = cast(WIN32_DROPFILES ptr, pMem)
+  df->pFiles = hdr_sz
+  df->pt.x = 0
+  df->pt.y = 0
+  df->fNC = FALSE
+  df->fWide = TRUE
+  dim dst as wstring ptr = cast(wstring ptr, cast(ubyte ptr, pMem) + hdr_sz)
+  lstrcpyW(dst, file_path)
+  GlobalUnlock(hDrop)
+  SendMessageW(handle, WM_DROPFILES, cast(WPARAM, hDrop), 0)
+end sub
+
+sub RenameTabDocument(byval handle as HWND, byval tab_idx as integer)
+  if tab_idx < 0 orelse tab_idx >= num_tabs then return
+  dim target_fr as FRAMEDATA ptr = tabs(tab_idx).lpFrame
+  if target_fr = NULL then return
+  dim full_ptr as wstring ptr = GetFrameFilePathPtr(target_fr)
+  if full_ptr = NULL then return
+  dim old_path as wstring * 520
+  lstrcpynW(@old_path, full_ptr, 520)
+  dim folder_path as wstring * 520
+  dim old_name as wstring * 260
+  SplitFilePath(@old_path, @folder_path, @old_name, 260)
+  if folder_path[0] = 0 orelse old_name[0] = 0 then return
+  dim orig_idx as integer = tab_idx
+  dim new_name as wstring * 260
+  new_name = ""
+  if ShowRenameDialog(handle, @folder_path, @old_name, @new_name) = false then return
+  dim new_path as wstring * 520
+  BuildPathWithFile(@folder_path, @new_name, @new_path, 520)
+  if SendMessageW(handle, AKD_FRAMEISVALID, 0, cast(LPARAM, target_fr)) = 0 then return
+  if SendMessageW(handle, AKD_GETFRAMEINFO, FI_MODIFIED, cast(LPARAM, target_fr)) <> 0 then
+    dim ans as integer = MessageBoxW(handle, @wstr("The document has unsaved changes. Save before renaming?"), @wstr("Rename"), MB_OKCANCEL or MB_ICONQUESTION)
+    if ans <> IDOK then return
+    SendMessageW(handle, AKD_FRAMEACTIVATE, 0, cast(LPARAM, target_fr))
+    SendMessageW(handle, WM_COMMAND, IDM_FILE_SAVE, 0)
+    if SendMessageW(handle, AKD_FRAMEISVALID, 0, cast(LPARAM, target_fr)) = 0 then return
+    if SendMessageW(handle, AKD_GETFRAMEINFO, FI_MODIFIED, cast(LPARAM, target_fr)) <> 0 then return
+  end if
+  if MoveFileW(@old_path, @new_path) = 0 then
+    MessageBoxW(handle, @wstr("Could not rename the file. It may be in use by another program."), @wstr("Rename"), MB_OK or MB_ICONERROR)
+    return
+  end if
+  dim nMDI as integer = cast(integer, SendMessageW(handle, AKD_GETMAININFO, MI_MDI, 0))
+  if nMDI <> WMD_SDI then
+    SendMessageW(handle, AKD_FRAMEDESTROY, 0, cast(LPARAM, target_fr))
+  end if
+  OpenFileViaDropFiles(handle, @new_path)
+  dim new_fr as FRAMEDATA ptr = cast(FRAMEDATA ptr, SendMessageW(handle, AKD_FRAMEFINDW, FWF_BYFILENAME, cast(LPARAM, @new_path)))
+  if new_fr <> NULL andalso nMDI <> WMD_SDI then
+    dim new_idx as integer = cast(integer, SendMessageW(handle, AKD_FRAMEINDEX, 0, cast(LPARAM, new_fr)))
+    if new_idx >= 0 andalso orig_idx >= 0 andalso new_idx <> orig_idx then
+      MoveAkelTab(handle, new_idx, orig_idx)
+    end if
+    SendMessageW(handle, AKD_FRAMEACTIVATE, 0, cast(LPARAM, new_fr))
+  end if
+  SyncTabsWithAkelPad(handle)
+end sub
+
+sub ShowTabContextMenu(byval handle as HWND, byval tab_idx as integer, byval screen_x as integer, byval screen_y as integer)
+  if tab_idx < 0 orelse tab_idx >= num_tabs then return
+  dim fr as FRAMEDATA ptr = tabs(tab_idx).lpFrame
+  if fr = NULL then return
+  dim full_ptr as wstring ptr = GetFrameFilePathPtr(fr)
+  dim has_file as boolean = (full_ptr <> NULL andalso full_ptr[0] <> 0)
+  dim full_path as wstring * 520
+  dim folder_path as wstring * 520
+  dim file_name as wstring * 260
+  full_path = ""
+  folder_path = ""
+  file_name = ""
+  if has_file = true then
+    lstrcpynW(@full_path, full_ptr, 520)
+    SplitFilePath(@full_path, @folder_path, @file_name, 260)
+  else
+    lstrcpynW(@file_name, @tabs(tab_idx).title, 260)
+  end if
+  dim hMenu as HMENU = CreatePopupMenu()
+  if hMenu = NULL then return
+  dim hCopyMenu as HMENU = CreatePopupMenu()
+  if hCopyMenu = NULL then
+    DestroyMenu(hMenu)
+    return
+  end if
+  dim path_flag as UINT = iif(has_file = true andalso folder_path[0] <> 0, MF_STRING, MF_STRING or MF_GRAYED)
+  dim file_flag as UINT = iif(has_file = true, MF_STRING, MF_STRING or MF_GRAYED)
+  AppendMenuW(hMenu, MF_STRING, IDM_TAB_SAVE, @wstr("Save"))
+  AppendMenuW(hMenu, MF_STRING, IDM_TAB_SAVEAS, @wstr("Save As..."))
+  AppendMenuW(hMenu, file_flag, IDM_TAB_RENAME, @wstr("Rename..."))
+  AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL)
+  AppendMenuW(hCopyMenu, MF_STRING, IDM_TAB_COPY_NAME, @wstr("Copy File Name"))
+  AppendMenuW(hCopyMenu, path_flag, IDM_TAB_COPY_PATH, @wstr("Copy Folder Path"))
+  AppendMenuW(hCopyMenu, file_flag, IDM_TAB_COPY_FULL, @wstr("Copy Full Path"))
+  AppendMenuW(hMenu, MF_POPUP or MF_STRING, cast(UINT_PTR, hCopyMenu), @wstr("Copy"))
+  AppendMenuW(hMenu, path_flag, IDM_TAB_OPEN_EXPLORER, @wstr("Open Folder in Explorer"))
+  AppendMenuW(hMenu, path_flag, IDM_TAB_OPEN_CMD, @wstr("Open Folder in CMD"))
+  AppendMenuW(hMenu, MF_SEPARATOR, 0, NULL)
+  AppendMenuW(hMenu, iif(tab_idx > 0, MF_STRING, MF_STRING or MF_GRAYED), IDM_TAB_CLOSE_LEFT, @wstr("Close Tabs to the Left"))
+  AppendMenuW(hMenu, iif(tab_idx < num_tabs - 1, MF_STRING, MF_STRING or MF_GRAYED), IDM_TAB_CLOSE_RIGHT, @wstr("Close Tabs to the Right"))
+  AppendMenuW(hMenu, iif(num_tabs > 1, MF_STRING, MF_STRING or MF_GRAYED), IDM_TAB_CLOSE_OTHERS, @wstr("Close Others"))
+  SetForegroundWindow(handle)
+  dim cmd as UINT = TrackPopupMenu(hMenu, TPM_LEFTALIGN or TPM_TOPALIGN or TPM_RETURNCMD, screen_x, screen_y, 0, handle, NULL)
+  DestroyMenu(hMenu)
+  select case cmd
+    case IDM_TAB_SAVE
+      SaveTabDocument(handle, tab_idx, false)
+    case IDM_TAB_SAVEAS
+      SaveTabDocument(handle, tab_idx, true)
+    case IDM_TAB_RENAME
+      RenameTabDocument(handle, tab_idx)
+    case IDM_TAB_COPY_NAME
+      CopyTextToClipboard(handle, @file_name)
+    case IDM_TAB_COPY_PATH
+      CopyTextToClipboard(handle, @folder_path)
+    case IDM_TAB_COPY_FULL
+      CopyTextToClipboard(handle, @full_path)
+    case IDM_TAB_OPEN_EXPLORER
+      OpenFolderInExplorer(handle, @full_path, @folder_path)
+    case IDM_TAB_OPEN_CMD
+      OpenFolderInCmd(handle, @folder_path)
+    case IDM_TAB_CLOSE_LEFT
+      CloseTabGroup(handle, tab_idx, 1)
+    case IDM_TAB_CLOSE_RIGHT
+      CloseTabGroup(handle, tab_idx, 2)
+    case IDM_TAB_CLOSE_OTHERS
+      CloseTabGroup(handle, tab_idx, 3)
+  end select
+end sub
+
+sub ShutdownTabContextMenu()
+  if rename_class_registered = true andalso hInstanceGlobal <> NULL then
+    UnregisterClassW(@wstr("TitleTabsRenameDlg"), hInstanceGlobal)
+    rename_class_registered = false
+  end if
+end sub
+--- END FILE ---
+
+--- FILE: Src\tab_search.bas ---
+#include once "common.bi"
+
+#define SEARCH_EDIT_ID 101
+#define SEARCH_MAX_VISIBLE 8
+
+dim shared hSearchWnd as HWND = NULL
+dim shared hSearchEdit as HWND = NULL
+dim shared orig_search_edit_proc as WNDPROC = NULL
+dim shared hSearchFont as HFONT = NULL
+dim shared hSearchEditBrush as HBRUSH = NULL
+dim shared search_class_registered as boolean = false
+dim shared filtered_indices(0 to MAX_TABS - 1) as integer
+dim shared filtered_count as integer = 0
+dim shared search_sel_index as integer = 0
+dim shared search_hover_index as integer = -1
+dim shared search_scroll_idx as integer = 0
+dim shared suppress_reopen_tick as DWORD = 0
+
+declare function TabSearchWndProc stdcall(byval hwnd as HWND, byval message as UINT, byval w_param as WPARAM, byval l_param as LPARAM) as LRESULT
+
+function ContainsIgnoreCase(byval haystack as wstring ptr, byval needle as wstring ptr) as boolean
+  if haystack = NULL orelse needle = NULL then return false
+  dim n_len as integer = lstrlenW(needle)
+  if n_len <= 0 then return true
+  dim h_len as integer = lstrlenW(haystack)
+  if h_len < n_len then return false
+  dim h_buf as wstring * 260
+  dim n_buf as wstring * 260
+  lstrcpynW(@h_buf, haystack, 260)
+  lstrcpynW(@n_buf, needle, 260)
+  CharLowerBuffW(@h_buf, lstrlenW(@h_buf))
+  CharLowerBuffW(@n_buf, lstrlenW(@n_buf))
+  h_len = lstrlenW(@h_buf)
+  n_len = lstrlenW(@n_buf)
+  if n_len = 0 then return true
+  if h_len < n_len then return false
+  for i as integer = 0 to h_len - n_len
+    dim matched as boolean = true
+    for j as integer = 0 to n_len - 1
+      if h_buf[i + j] <> n_buf[j] then
+        matched = false
+        exit for
+      end if
+    next
+    if matched = true then return true
+  next
+  return false
+end function
+
+function GetSearchDpi() as UINT
+  dim dpi as UINT = 96
+  if hMainWndGlobal <> NULL andalso GetDpiForWindow_ <> NULL then
+    dpi = GetDpiForWindow_(hMainWndGlobal)
+  end if
+  return dpi
+end function
+
+sub EnsureSearchSelectionVisible()
+  if search_sel_index < 0 then search_sel_index = 0
+  if filtered_count > 0 andalso search_sel_index >= filtered_count then
+    search_sel_index = filtered_count - 1
+  end if
+  if search_sel_index < search_scroll_idx then
+    search_scroll_idx = search_sel_index
+  elseif search_sel_index >= search_scroll_idx + SEARCH_MAX_VISIBLE then
+    search_scroll_idx = search_sel_index - SEARCH_MAX_VISIBLE + 1
+  end if
+  dim max_scroll as integer = filtered_count - SEARCH_MAX_VISIBLE
+  if max_scroll < 0 then max_scroll = 0
+  if search_scroll_idx > max_scroll then search_scroll_idx = max_scroll
+  if search_scroll_idx < 0 then search_scroll_idx = 0
+end sub
+
+sub UpdateSearchPopupSize()
+  if hSearchWnd = NULL orelse hMainWndGlobal = NULL then return
+  dim dpi as UINT = GetSearchDpi()
+  dim pop_w as integer = win32_dpi_scale(280, dpi)
+  dim header_h as integer = win32_dpi_scale(40, dpi)
+  dim row_h as integer = win32_dpi_scale(28, dpi)
+  dim pad_b as integer = win32_dpi_scale(6, dpi)
+  dim vis_rows as integer = iif(filtered_count > 0, filtered_count, 1)
+  if vis_rows > SEARCH_MAX_VISIBLE then vis_rows = SEARCH_MAX_VISIBLE
+  dim pop_h as integer = header_h + (vis_rows * row_h) + pad_b
+  dim tbr as RECT = win32_titlebar_rect(hMainWndGlobal)
+  dim pt as POINT
+  pt.x = search_btn_rect.left
+  pt.y = tbr.bottom + win32_dpi_scale(2, dpi)
+  ClientToScreen(hMainWndGlobal, @pt)
+  dim hMon as HMONITOR = MonitorFromWindow(hMainWndGlobal, MONITOR_DEFAULTTONEAREST)
+  if hMon <> NULL then
+    dim mi as MONITORINFO
+    mi.cbSize = sizeof(MONITORINFO)
+    if GetMonitorInfoW(hMon, @mi) <> 0 then
+      if pt.x + pop_w > mi.rcWork.right then pt.x = mi.rcWork.right - pop_w
+      if pt.x < mi.rcWork.left then pt.x = mi.rcWork.left
+      if pt.y + pop_h > mi.rcWork.bottom then pt.y = mi.rcWork.bottom - pop_h
+      if pt.y < mi.rcWork.top then pt.y = mi.rcWork.top
+    end if
+  end if
+  SetWindowPos(hSearchWnd, NULL, pt.x, pt.y, pop_w, pop_h, SWP_NOZORDER or SWP_NOACTIVATE)
+  if hSearchEdit <> NULL then
+    dim ed_x as integer = win32_dpi_scale(10, dpi)
+    dim ed_y as integer = win32_dpi_scale(10, dpi)
+    dim ed_w as integer = pop_w - (ed_x * 2)
+    dim ed_h as integer = win32_dpi_scale(20, dpi)
+    SetWindowPos(hSearchEdit, NULL, ed_x, ed_y, ed_w, ed_h, SWP_NOZORDER or SWP_NOACTIVATE)
+  end if
+end sub
+
+sub RebuildFilteredTabs()
+  dim query as wstring * 260
+  query = ""
+  if hSearchEdit <> NULL then
+    GetWindowTextW(hSearchEdit, @query, 260)
+  end if
+  filtered_count = 0
+  for i as integer = 0 to num_tabs - 1
+    if query[0] = 0 orelse ContainsIgnoreCase(@tabs(i).title, @query) = true then
+      filtered_indices(filtered_count) = i
+      filtered_count += 1
+    end if
+  next
+  if filtered_count = 0 then
+    search_sel_index = 0
+  elseif query[0] = 0 then
+    search_sel_index = 0
+    for k as integer = 0 to filtered_count - 1
+      if filtered_indices(k) = active_tab then
+        search_sel_index = k
+        exit for
+      end if
+    next
+  else
+    search_sel_index = 0
+  end if
+  search_hover_index = -1
+  search_scroll_idx = 0
+  EnsureSearchSelectionVisible()
+  UpdateSearchPopupSize()
+  if hSearchWnd <> NULL then
+    InvalidateRect(hSearchWnd, NULL, FALSE)
+  end if
+end sub
+
+sub ActivateSelectedSearchTab()
+  if filtered_count <= 0 orelse search_sel_index < 0 orelse search_sel_index >= filtered_count then
+    CloseTabSearch()
+    return
+  end if
+  dim tab_idx as integer = filtered_indices(search_sel_index)
+  CloseTabSearch()
+  if hMainWndGlobal <> NULL andalso tab_idx >= 0 andalso tab_idx < num_tabs then
+    dim target_fr as FRAMEDATA ptr = tabs(tab_idx).lpFrame
+    if target_fr <> NULL then
+      SendMessageW(hMainWndGlobal, AKD_FRAMEACTIVATE, 0, cast(LPARAM, target_fr))
+    end if
+    active_tab = tab_idx
+    EnsureTabVisible(hMainWndGlobal, tab_idx)
+    dim tbr as RECT = win32_titlebar_rect(hMainWndGlobal)
+    InvalidateRect(hMainWndGlobal, @tbr, FALSE)
+  end if
+end sub
+
+function SearchEditSubclassProc stdcall(byval hwnd as HWND, byval message as UINT, byval w_param as WPARAM, byval l_param as LPARAM) as LRESULT
+  select case message
+    case WM_KEYDOWN
+      if w_param = VK_ESCAPE then
+        CloseTabSearch()
+        if hMainWndGlobal <> NULL then
+          SetFocus(hMainWndGlobal)
+        end if
+        return 0
+      elseif w_param = VK_RETURN then
+        ActivateSelectedSearchTab()
+        return 0
+      elseif w_param = VK_DOWN then
+        if filtered_count > 0 then
+          search_sel_index += 1
+          if search_sel_index >= filtered_count then search_sel_index = 0
+          EnsureSearchSelectionVisible()
+          InvalidateRect(hSearchWnd, NULL, FALSE)
+        end if
+        return 0
+      elseif w_param = VK_UP then
+        if filtered_count > 0 then
+          search_sel_index -= 1
+          if search_sel_index < 0 then search_sel_index = filtered_count - 1
+          EnsureSearchSelectionVisible()
+          InvalidateRect(hSearchWnd, NULL, FALSE)
+        end if
+        return 0
+      elseif w_param = asc("A") andalso (GetKeyState(VK_CONTROL) and &h8000) <> 0 andalso (GetKeyState(VK_MENU) and &h8000) = 0 andalso (GetKeyState(VK_SHIFT) and &h8000) = 0 then
+        SendMessageW(hwnd, EM_SETSEL, 0, -1)
+        return 0
+      end if
+    case WM_CHAR
+      if w_param = VK_RETURN orelse w_param = VK_ESCAPE orelse w_param = 1 then
+        return 0
+      end if
+    case WM_MOUSEWHEEL
+      if hSearchWnd <> NULL then
+        SendMessageW(hSearchWnd, WM_MOUSEWHEEL, w_param, l_param)
+        return 0
+      end if
+  end select
+  if orig_search_edit_proc <> NULL then
+    return CallWindowProcW(orig_search_edit_proc, hwnd, message, w_param, l_param)
+  end if
+  return DefWindowProcW(hwnd, message, w_param, l_param)
+end function
+
+sub PaintSearchPopup(byval hwnd as HWND)
+  dim ps as PAINTSTRUCT
+  dim hdc as HDC = BeginPaint(hwnd, @ps)
+  dim rc as RECT
+  GetClientRect(hwnd, @rc)
+  dim w as integer = rc.right - rc.left
+  dim h as integer = rc.bottom - rc.top
+  if w <= 0 orelse h <= 0 then
+    EndPaint(hwnd, @ps)
+    return
+  end if
+  dim dpi as UINT = GetSearchDpi()
+  dim mem_dc as HDC = CreateCompatibleDC(hdc)
+  dim mem_bmp as HBITMAP = CreateCompatibleBitmap(hdc, w, h)
+  dim old_bmp as HBITMAP = cast(HBITMAP, SelectObject(mem_dc, mem_bmp))
+  dim bg_col as COLORREF = iif(is_dark_theme = true, RGB(34, 34, 34), RGB(248, 248, 248))
+  dim border_col as COLORREF = iif(is_dark_theme = true, RGB(68, 68, 68), RGB(200, 200, 200))
+  dim edit_bg as COLORREF = iif(is_dark_theme = true, RGB(48, 48, 48), RGB(255, 255, 255))
+  dim edit_border as COLORREF = iif(is_dark_theme = true, RGB(88, 88, 88), RGB(180, 180, 180))
+  dim row_sel_col as COLORREF = iif(is_dark_theme = true, RGB(58, 58, 64), RGB(228, 232, 238))
+  dim row_hover_col as COLORREF = iif(is_dark_theme = true, RGB(46, 46, 50), RGB(238, 240, 244))
+  dim text_col as COLORREF = iif(is_dark_theme = true, RGB(240, 240, 240), RGB(25, 25, 25))
+  dim muted_col as COLORREF = iif(is_dark_theme = true, RGB(150, 150, 150), RGB(120, 120, 120))
+  dim accent_col as COLORREF = iif(is_dark_theme = true, RGB(96, 205, 255), RGB(0, 103, 192))
+  dim br_bg as HBRUSH = CreateSolidBrush(bg_col)
+  FillRect(mem_dc, @rc, br_bg)
+  DeleteObject(br_bg)
+  dim ed_box as RECT
+  ed_box.left = win32_dpi_scale(6, dpi)
+  ed_box.top = win32_dpi_scale(6, dpi)
+  ed_box.right = w - win32_dpi_scale(6, dpi)
+  ed_box.bottom = win32_dpi_scale(34, dpi)
+  dim br_ed as HBRUSH = CreateSolidBrush(edit_bg)
+  dim pn_ed as HPEN = CreatePen(PS_SOLID, 1, edit_border)
+  SelectObject(mem_dc, br_ed)
+  SelectObject(mem_dc, pn_ed)
+  RoundRect(mem_dc, ed_box.left, ed_box.top, ed_box.right, ed_box.bottom, win32_dpi_scale(6, dpi), win32_dpi_scale(6, dpi))
+  DeleteObject(br_ed)
+  DeleteObject(pn_ed)
+  dim fnt as HFONT = CreateFontW(win32_dpi_scale(14, dpi), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH or FF_DONTCARE, @wstr("Segoe UI"))
+  dim old_fnt as HFONT = cast(HFONT, SelectObject(mem_dc, fnt))
+  SetBkMode(mem_dc, TRANSPARENT)
+  dim header_h as integer = win32_dpi_scale(40, dpi)
+  dim row_h as integer = win32_dpi_scale(28, dpi)
+  dim pad_x as integer = win32_dpi_scale(6, dpi)
+  if filtered_count = 0 then
+    dim msg_rc as RECT
+    msg_rc.left = pad_x
+    msg_rc.top = header_h
+    msg_rc.right = w - pad_x
+    msg_rc.bottom = header_h + row_h
+    SetTextColor(mem_dc, muted_col)
+    DrawTextW(mem_dc, @wstr("No matching tabs"), -1, @msg_rc, DT_CENTER or DT_VCENTER or DT_SINGLELINE)
+  else
+    dim vis_rows as integer = filtered_count - search_scroll_idx
+    if vis_rows > SEARCH_MAX_VISIBLE then vis_rows = SEARCH_MAX_VISIBLE
+    dim has_scroll as boolean = (filtered_count > SEARCH_MAX_VISIBLE)
+    dim item_right as integer = w - pad_x - iif(has_scroll = true, win32_dpi_scale(6, dpi), 0)
+    for v as integer = 0 to vis_rows - 1
+      dim list_idx as integer = search_scroll_idx + v
+      dim tab_idx as integer = filtered_indices(list_idx)
+      dim item_rc as RECT
+      item_rc.left = pad_x
+      item_rc.top = header_h + (v * row_h)
+      item_rc.right = item_right
+      item_rc.bottom = item_rc.top + row_h
+      if list_idx = search_sel_index orelse list_idx = search_hover_index then
+        dim r_col as COLORREF = iif(list_idx = search_sel_index, row_sel_col, row_hover_col)
+        dim br_row as HBRUSH = CreateSolidBrush(r_col)
+        SelectObject(mem_dc, br_row)
+        SelectObject(mem_dc, GetStockObject(NULL_PEN))
+        RoundRect(mem_dc, item_rc.left, item_rc.top + 1, item_rc.right, item_rc.bottom - 1, win32_dpi_scale(5, dpi), win32_dpi_scale(5, dpi))
+        DeleteObject(br_row)
+      end if
+      if tab_idx = active_tab then
+        dim acc_rc as RECT
+        acc_rc.left = item_rc.left + win32_dpi_scale(2, dpi)
+        acc_rc.top = item_rc.top + win32_dpi_scale(6, dpi)
+        acc_rc.right = acc_rc.left + win32_dpi_scale(3, dpi)
+        acc_rc.bottom = item_rc.bottom - win32_dpi_scale(6, dpi)
+        dim br_acc as HBRUSH = CreateSolidBrush(accent_col)
+        FillRect(mem_dc, @acc_rc, br_acc)
+        DeleteObject(br_acc)
+      end if
+      dim txt_rc as RECT = item_rc
+      txt_rc.left += win32_dpi_scale(10, dpi)
+      txt_rc.right -= win32_dpi_scale(8, dpi)
+      SetTextColor(mem_dc, text_col)
+      dim disp_title as wstring * 136
+      if tabs(tab_idx).is_modified = true then
+        disp_title = "* " & tabs(tab_idx).title
+      else
+        disp_title = tabs(tab_idx).title
+      end if
+      DrawTextW(mem_dc, @disp_title, -1, @txt_rc, DT_VCENTER or DT_SINGLELINE or DT_WORD_ELLIPSIS)
+    next
+    if has_scroll = true then
+      dim track_h as integer = SEARCH_MAX_VISIBLE * row_h
+      dim thumb_h as integer = (SEARCH_MAX_VISIBLE * track_h) \ filtered_count
+      if thumb_h < win32_dpi_scale(16, dpi) then thumb_h = win32_dpi_scale(16, dpi)
+      dim max_scroll as integer = filtered_count - SEARCH_MAX_VISIBLE
+      dim thumb_y as integer = header_h + ((search_scroll_idx * (track_h - thumb_h)) \ max_scroll)
+      dim sb_rc as RECT
+      sb_rc.left = w - win32_dpi_scale(6, dpi)
+      sb_rc.top = thumb_y
+      sb_rc.right = w - win32_dpi_scale(3, dpi)
+      sb_rc.bottom = thumb_y + thumb_h
+      dim br_sb as HBRUSH = CreateSolidBrush(muted_col)
+      FillRect(mem_dc, @sb_rc, br_sb)
+      DeleteObject(br_sb)
+    end if
+  end if
+  SelectObject(mem_dc, old_fnt)
+  DeleteObject(fnt)
+  dim br_border as HBRUSH = CreateSolidBrush(border_col)
+  FrameRect(mem_dc, @rc, br_border)
+  DeleteObject(br_border)
+  BitBlt(hdc, 0, 0, w, h, mem_dc, 0, 0, SRCCOPY)
+  SelectObject(mem_dc, old_bmp)
+  DeleteObject(mem_bmp)
+  DeleteDC(mem_dc)
+  EndPaint(hwnd, @ps)
+end sub
+
+function TabSearchWndProc stdcall(byval hwnd as HWND, byval message as UINT, byval w_param as WPARAM, byval l_param as LPARAM) as LRESULT
+  select case message
+    case WM_ACTIVATE
+      if LOWORD(w_param) = WA_INACTIVE then
+        if cast(HWND, l_param) = hMainWndGlobal andalso hMainWndGlobal <> NULL then
+          dim pt as POINT
+          GetCursorPos(@pt)
+          ScreenToClient(hMainWndGlobal, @pt)
+          if PtInRect(@search_btn_rect, pt) <> 0 then
+            suppress_reopen_tick = GetTickCount()
+          end if
+        end if
+        CloseTabSearch()
+        return 0
+      end if
+    case WM_SETFOCUS
+      if hSearchEdit <> NULL then
+        SetFocus(hSearchEdit)
+      end if
+      return 0
+    case WM_CTLCOLOREDIT
+      if cast(HWND, l_param) = hSearchEdit then
+        dim hdc as HDC = cast(HDC, w_param)
+        dim edit_bg as COLORREF = iif(is_dark_theme = true, RGB(48, 48, 48), RGB(255, 255, 255))
+        dim text_col as COLORREF = iif(is_dark_theme = true, RGB(240, 240, 240), RGB(25, 25, 25))
+        SetTextColor(hdc, text_col)
+        SetBkColor(hdc, edit_bg)
+        if hSearchEditBrush = NULL then
+          hSearchEditBrush = CreateSolidBrush(edit_bg)
+        end if
+        return cast(LRESULT, hSearchEditBrush)
+      end if
+    case WM_COMMAND
+      if LOWORD(w_param) = SEARCH_EDIT_ID andalso HIWORD(w_param) = EN_CHANGE then
+        RebuildFilteredTabs()
+        return 0
+      end if
+    case WM_MOUSEMOVE
+      dim tme as WIN32_TME
+      tme.cbSize = sizeof(WIN32_TME)
+      tme.dwFlags = TME_LEAVE
+      tme.hwndTrack = hwnd
+      tme.dwHoverTime = 0
+      TrackMouseEvent_(@tme)
+      dim dpi as UINT = GetSearchDpi()
+      dim header_h as integer = win32_dpi_scale(40, dpi)
+      dim row_h as integer = win32_dpi_scale(28, dpi)
+      dim y as integer = GET_Y_PARAM(l_param)
+      dim new_hover as integer = -1
+      if y >= header_h andalso filtered_count > 0 then
+        dim v as integer = (y - header_h) \ row_h
+        dim idx as integer = search_scroll_idx + v
+        if idx >= 0 andalso idx < filtered_count then
+          new_hover = idx
+        end if
+      end if
+      if new_hover <> search_hover_index then
+        search_hover_index = new_hover
+        InvalidateRect(hwnd, NULL, FALSE)
+      end if
+      return 0
+    case WM_MOUSELEAVE
+      if search_hover_index <> -1 then
+        search_hover_index = -1
+        InvalidateRect(hwnd, NULL, FALSE)
+      end if
+      return 0
+    case WM_LBUTTONDOWN
+      dim dpi as UINT = GetSearchDpi()
+      dim header_h as integer = win32_dpi_scale(40, dpi)
+      dim row_h as integer = win32_dpi_scale(28, dpi)
+      dim y as integer = GET_Y_PARAM(l_param)
+      if y >= header_h andalso filtered_count > 0 then
+        dim v as integer = (y - header_h) \ row_h
+        dim idx as integer = search_scroll_idx + v
+        if idx >= 0 andalso idx < filtered_count then
+          search_sel_index = idx
+          ActivateSelectedSearchTab()
+          return 0
+        end if
+      elseif hSearchEdit <> NULL then
+        SetFocus(hSearchEdit)
+      end if
+      return 0
+    case WM_MOUSEWHEEL
+      if filtered_count > SEARCH_MAX_VISIBLE then
+        dim delta as integer = cint(cshort(HIWORD(w_param)))
+        dim max_scroll as integer = filtered_count - SEARCH_MAX_VISIBLE
+        if delta > 0 then
+          search_scroll_idx -= 1
+        elseif delta < 0 then
+          search_scroll_idx += 1
+        end if
+        if search_scroll_idx < 0 then search_scroll_idx = 0
+        if search_scroll_idx > max_scroll then search_scroll_idx = max_scroll
+        InvalidateRect(hwnd, NULL, FALSE)
+      end if
+      return 0
+    case WM_PAINT
+      PaintSearchPopup(hwnd)
+      return 0
+    case WM_DESTROY
+      if hSearchEdit <> NULL andalso orig_search_edit_proc <> NULL then
+        SetWindowLongPtrW(hSearchEdit, GWLP_WNDPROC, cast(LONG_PTR, orig_search_edit_proc))
+      end if
+      orig_search_edit_proc = NULL
+      hSearchEdit = NULL
+      if hSearchFont <> NULL then
+        DeleteObject(hSearchFont)
+        hSearchFont = NULL
+      end if
+      if hSearchEditBrush <> NULL then
+        DeleteObject(hSearchEditBrush)
+        hSearchEditBrush = NULL
+      end if
+      hSearchWnd = NULL
+      if hMainWndGlobal <> NULL then
+        dim tbr as RECT = win32_titlebar_rect(hMainWndGlobal)
+        InvalidateRect(hMainWndGlobal, @tbr, FALSE)
+      end if
+      return 0
+  end select
+  return DefWindowProcW(hwnd, message, w_param, l_param)
+end function
+
+sub EnsureSearchClassRegistered()
+  if search_class_registered = true then return
+  dim wc as WNDCLASSEXW
+  wc.cbSize = sizeof(WNDCLASSEXW)
+  wc.style = 0
+  wc.lpfnWndProc = @TabSearchWndProc
+  wc.cbClsExtra = 0
+  wc.cbWndExtra = 0
+  wc.hInstance = hInstanceGlobal
+  wc.hIcon = NULL
+  wc.hCursor = LoadCursorW(NULL, cast(wstring ptr, IDC_ARROW))
+  wc.hbrBackground = NULL
+  wc.lpszMenuName = NULL
+  wc.lpszClassName = @wstr("TitleTabsTabSearch")
+  wc.hIconSm = NULL
+  if RegisterClassExW(@wc) <> 0 then
+    search_class_registered = true
+  end if
+end sub
+
+function IsTabSearchOpen() as boolean
+  return (hSearchWnd <> NULL andalso IsWindow(hSearchWnd) <> 0)
+end function
+
+function ShouldSuppressSearchReopen() as boolean
+  if suppress_reopen_tick = 0 then return false
+  dim elapsed as DWORD = GetTickCount() - suppress_reopen_tick
+  suppress_reopen_tick = 0
+  return (elapsed < 250)
+end function
+
+sub CloseTabSearch()
+  if hSearchWnd <> NULL then
+    dim hwnd_to_close as HWND = hSearchWnd
+    hSearchWnd = NULL
+    DestroyWindow(hwnd_to_close)
+  end if
+end sub
+
+sub ToggleTabSearch(byval handle as HWND)
+  if IsTabSearchOpen() = true then
+    CloseTabSearch()
+    return
+  end if
+  if handle = NULL orelse show_tab_search = false then return
+  EnsureSearchClassRegistered()
+  if search_class_registered = false then return
+  dim dpi as UINT = GetSearchDpi()
+  hSearchWnd = CreateWindowExW(WS_EX_TOOLWINDOW, @wstr("TitleTabsTabSearch"), @wstr(""), WS_POPUP, 0, 0, win32_dpi_scale(280, dpi), win32_dpi_scale(70, dpi), handle, NULL, hInstanceGlobal, NULL)
+  if hSearchWnd = NULL then return
+  hSearchEdit = CreateWindowExW(0, @wstr("EDIT"), @wstr(""), WS_CHILD or WS_VISIBLE or ES_AUTOHSCROLL, 10, 10, 260, 20, hSearchWnd, cast(HMENU, SEARCH_EDIT_ID), hInstanceGlobal, NULL)
+  if hSearchEdit <> NULL then
+    hSearchFont = CreateFontW(win32_dpi_scale(14, dpi), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH or FF_DONTCARE, @wstr("Segoe UI"))
+    if hSearchFont <> NULL then
+      SendMessageW(hSearchEdit, WM_SETFONT, cast(WPARAM, hSearchFont), TRUE)
+    end if
+    SendMessageW(hSearchEdit, EM_SETCUEBANNER, TRUE, cast(LPARAM, @wstr("Filter tabs...")))
+    orig_search_edit_proc = cast(WNDPROC, SetWindowLongPtrW(hSearchEdit, GWLP_WNDPROC, cast(LONG_PTR, @SearchEditSubclassProc)))
+  end if
+  RebuildFilteredTabs()
+  ShowWindow(hSearchWnd, SW_SHOW)
+  if hSearchEdit <> NULL then
+    SetFocus(hSearchEdit)
+  end if
+  dim tbr as RECT = win32_titlebar_rect(handle)
+  InvalidateRect(handle, @tbr, FALSE)
+  dim msg as MSG
+  dim msg_ret as BOOL
+  do while IsTabSearchOpen() = true
+    msg_ret = GetMessageW(@msg, NULL, 0, 0)
+    if msg_ret <= 0 then
+      CloseTabSearch()
+      if msg_ret = 0 then
+        PostQuitMessage(cint(msg.wParam))
+      end if
+      exit do
+    end if
+    TranslateMessage(@msg)
+    DispatchMessageW(@msg)
+  loop
+end sub
+
+sub RefreshTabSearchList()
+  if IsTabSearchOpen() = true then
+    RebuildFilteredTabs()
+  end if
+end sub
+
+sub UpdateTabSearchTheme()
+  if hSearchEditBrush <> NULL then
+    DeleteObject(hSearchEditBrush)
+    hSearchEditBrush = NULL
+  end if
+  if IsTabSearchOpen() = true then
+    if hSearchEdit <> NULL then
+      InvalidateRect(hSearchEdit, NULL, TRUE)
+    end if
+    InvalidateRect(hSearchWnd, NULL, FALSE)
+  end if
+end sub
+
+sub ShutdownTabSearch()
+  CloseTabSearch()
+  if search_class_registered = true andalso hInstanceGlobal <> NULL then
+    UnregisterClassW(@wstr("TitleTabsTabSearch"), hInstanceGlobal)
+    search_class_registered = false
+  end if
+  suppress_reopen_tick = 0
+end sub
+--- END FILE ---
+
+--- FILE: Src\theme.bas ---
+#include once "common.bi"
+
+function IsWindowsDarkMode() as boolean
+  dim val_data as DWORD = 1
+  dim val_size as DWORD = sizeof(DWORD)
+  if RegGetValueW_ <> NULL then
+    if RegGetValueW_(HKEY_CURRENT_USER, @wstr("Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"), @wstr("AppsUseLightTheme"), &h00000010, NULL, @val_data, @val_size) = 0 then
+      return (val_data = 0)
+    end if
+  end if
+  if ShouldAppsUseDarkMode_ <> NULL then
+    return ((ShouldAppsUseDarkMode_() and 1) <> 0)
+  end if
+  return false
+end function
+
+sub ApplyTheme(byval handle as HWND, byval dark as boolean)
+  is_dark_theme = dark
+  UpdateThemeMenuChecks()
+  UpdateTabSearchTheme()
+  dim tbr as RECT = win32_titlebar_rect(handle)
+  InvalidateRect(handle, @tbr, FALSE)
+end sub
+--- END FILE ---
+
+--- FILE: Src\titlebar_menu.bas ---
+#include once "common.bi"
+
+function FindAkelOptionsMenu(byval main_menu as HMENU) as HMENU
+  if main_menu = NULL then return NULL
+  dim count as integer = GetMenuItemCount(main_menu)
+  for i as integer = 0 to count - 1
+    dim sub_m as HMENU = GetSubMenu(main_menu, i)
+    if sub_m <> NULL then
+      dim sub_count as integer = GetMenuItemCount(sub_m)
+      for j as integer = 0 to sub_count - 1
+        dim item_id as UINT = GetMenuItemID(sub_m, j)
+        if item_id >= 4250 andalso item_id <= 4265 then
+          return sub_m
+        end if
+      next
+    end if
+  next
+  if count >= 4 then
+    return GetSubMenu(main_menu, 3)
+  end if
+  return main_menu
+end function
+
+sub UpdateThemeMenuChecks()
+  if hThemeSubMenuGlobal <> NULL then
+    CheckMenuItem(hThemeSubMenuGlobal, IDM_THEME_SYSTEM, MF_BYCOMMAND or iif(follow_system_theme = true, MF_CHECKED, MF_UNCHECKED))
+    CheckMenuItem(hThemeSubMenuGlobal, IDM_THEME_LIGHT, MF_BYCOMMAND or iif(follow_system_theme = false andalso is_dark_theme = false, MF_CHECKED, MF_UNCHECKED))
+    CheckMenuItem(hThemeSubMenuGlobal, IDM_THEME_DARK, MF_BYCOMMAND or iif(follow_system_theme = false andalso is_dark_theme = true, MF_CHECKED, MF_UNCHECKED))
+  end if
+  if hPluginMenuGlobal <> NULL then
+    CheckMenuItem(hPluginMenuGlobal, IDM_OPT_SHOW_SEARCH, MF_BYCOMMAND or iif(show_tab_search = true, MF_CHECKED, MF_UNCHECKED))
+  end if
+end sub
+
+sub InstallThemeMenu(byval handle as HWND, byval main_menu as HMENU)
+  dim sys_menu as HMENU = GetSystemMenu(handle, FALSE)
+  if sys_menu <> NULL then
+    do while DeleteMenu(sys_menu, IDM_THEME_SYSTEM, MF_BYCOMMAND) <> 0
+    loop
+    do while DeleteMenu(sys_menu, IDM_THEME_LIGHT, MF_BYCOMMAND) <> 0
+    loop
+    do while DeleteMenu(sys_menu, IDM_THEME_DARK, MF_BYCOMMAND) <> 0
+    loop
+    do while DeleteMenu(sys_menu, IDM_OPT_SHOW_SEARCH, MF_BYCOMMAND) <> 0
+    loop
+  end if
+  if hPluginMenuGlobal <> NULL then return
+  dim opt_menu as HMENU = FindAkelOptionsMenu(main_menu)
+  if opt_menu = NULL then return
+  hPluginMenuGlobal = CreatePopupMenu()
+  if hPluginMenuGlobal = NULL then return
+  hThemeSubMenuGlobal = CreatePopupMenu()
+  if hThemeSubMenuGlobal = NULL then
+    DestroyMenu(hPluginMenuGlobal)
+    hPluginMenuGlobal = NULL
+    return
+  end if
+  AppendMenuW(hThemeSubMenuGlobal, MF_STRING, IDM_THEME_SYSTEM, @wstr("Follow System Theme"))
+  AppendMenuW(hThemeSubMenuGlobal, MF_SEPARATOR, 0, NULL)
+  AppendMenuW(hThemeSubMenuGlobal, MF_STRING, IDM_THEME_LIGHT, @wstr("Light theme"))
+  AppendMenuW(hThemeSubMenuGlobal, MF_STRING, IDM_THEME_DARK, @wstr("Dark theme"))
+  AppendMenuW(hPluginMenuGlobal, MF_POPUP or MF_STRING, cast(UINT_PTR, hThemeSubMenuGlobal), @wstr("TitleBar Theme"))
+  AppendMenuW(hPluginMenuGlobal, MF_STRING, IDM_OPT_SHOW_SEARCH, @wstr("Tab Search"))
+  AppendMenuW(opt_menu, MF_SEPARATOR, 0, NULL)
+  AppendMenuW(opt_menu, MF_POPUP or MF_STRING, cast(UINT_PTR, hPluginMenuGlobal), @wstr("TitleTabs"))
+  hOptionsMenuGlobal = opt_menu
+  UpdateThemeMenuChecks()
+end sub
+
+sub UninstallThemeMenu()
+  if hOptionsMenuGlobal <> NULL andalso hPluginMenuGlobal <> NULL then
+    dim cnt as integer = GetMenuItemCount(hOptionsMenuGlobal)
+    for i as integer = cnt - 1 to 0 step -1
+      if GetSubMenu(hOptionsMenuGlobal, i) = hPluginMenuGlobal then
+        RemoveMenu(hOptionsMenuGlobal, i, MF_BYPOSITION)
+        if i > 0 andalso (GetMenuState(hOptionsMenuGlobal, i - 1, MF_BYPOSITION) and MF_SEPARATOR) <> 0 then
+          RemoveMenu(hOptionsMenuGlobal, i - 1, MF_BYPOSITION)
+        end if
+        exit for
+      end if
+    next
+  end if
+  if hPluginMenuGlobal <> NULL then
+    DestroyMenu(hPluginMenuGlobal)
+    hPluginMenuGlobal = NULL
+    hThemeSubMenuGlobal = NULL
+  elseif hThemeSubMenuGlobal <> NULL then
+    DestroyMenu(hThemeSubMenuGlobal)
+    hThemeSubMenuGlobal = NULL
+  end if
+  hOptionsMenuGlobal = NULL
+end sub
+
+sub ShowTitleBarContextMenu(byval handle as HWND, byval screen_x as integer, byval screen_y as integer)
+  dim sys_menu as HMENU = GetSystemMenu(handle, FALSE)
+  if sys_menu = NULL then return
+  dim isMaximized as BOOL = IsZoomed(handle)
+  dim menu_item_info as MENUITEMINFO
+  menu_item_info.cbSize = sizeof(menu_item_info)
+  menu_item_info.fMask = MIIM_STATE
+  set_menu_item_state(sys_menu, @menu_item_info, SC_RESTORE, isMaximized)
+  set_menu_item_state(sys_menu, @menu_item_info, SC_MOVE, not isMaximized)
+  set_menu_item_state(sys_menu, @menu_item_info, SC_SIZE, not isMaximized)
+  set_menu_item_state(sys_menu, @menu_item_info, SC_MINIMIZE, TRUE)
+  set_menu_item_state(sys_menu, @menu_item_info, SC_MAXIMIZE, not isMaximized)
+  set_menu_item_state(sys_menu, @menu_item_info, SC_CLOSE, TRUE)
+  SetForegroundWindow(handle)
+  dim result as BOOL = TrackPopupMenu(sys_menu, TPM_RETURNCMD, screen_x, screen_y, 0, handle, NULL)
+  if result <> 0 then
+    PostMessageW(handle, WM_SYSCOMMAND, result, 0)
+  end if
+end sub
+
+sub ShowAkelMainMenu(byval handle as HWND, byval screen_x as integer, byval screen_y as integer)
+  if saved_main_menu = NULL then return
+  SendMessageW(handle, WM_INITMENU, cast(WPARAM, saved_main_menu), 0)
+  UpdateThemeMenuChecks()
+  dim hPopup as HMENU = CreatePopupMenu()
+  if hPopup = NULL then return
+  dim item_count as integer = GetMenuItemCount(saved_main_menu)
+  for i as integer = 0 to item_count - 1
+    dim text_buf as wstring * 128
+    text_buf = ""
+    GetMenuStringW(saved_main_menu, i, @text_buf, 128, MF_BYPOSITION)
+    if text_buf[0] = 0 then continue for
+    dim sub_menu as HMENU = GetSubMenu(saved_main_menu, i)
+    if sub_menu <> NULL then
+      AppendMenuW(hPopup, MF_POPUP or MF_STRING, cast(UINT_PTR, sub_menu), @text_buf)
+    else
+      dim item_id as UINT = GetMenuItemID(saved_main_menu, i)
+      if item_id <> cast(UINT, -1) then
+        AppendMenuW(hPopup, MF_STRING, item_id, @text_buf)
+      end if
+    end if
+  next
+  dim nMDI as integer = cast(integer, SendMessageW(handle, AKD_GETMAININFO, MI_MDI, 0))
+  dim hMdiClient as HWND = NULL
+  dim active_child as HWND = NULL
+  dim bMdiMax as BOOL = FALSE
+  if nMDI = WMD_MDI then
+    hMdiClient = cast(HWND, SendMessageW(handle, AKD_GETMAININFO, MI_WNDMDICLIENT, 0))
+    if hMdiClient <> NULL then
+      active_child = cast(HWND, SendMessageW(hMdiClient, WM_MDIGETACTIVE, 0, cast(LPARAM, @bMdiMax)))
+      if active_child <> NULL then
+        AppendMenuW(hPopup, MF_SEPARATOR, 0, NULL)
+        if IsIconic(active_child) <> 0 then
+          AppendMenuW(hPopup, MF_STRING, IDM_DOC_RESTORE, @wstr("Restore Document"))
+          AppendMenuW(hPopup, MF_STRING, IDM_DOC_MAXIMIZE, @wstr("Maximize Document"))
+        elseif bMdiMax <> 0 then
+          AppendMenuW(hPopup, MF_STRING, IDM_DOC_MINIMIZE, @wstr("Minimize Document"))
+          AppendMenuW(hPopup, MF_STRING, IDM_DOC_RESTORE, @wstr("Restore Document"))
+        else
+          AppendMenuW(hPopup, MF_STRING, IDM_DOC_MINIMIZE, @wstr("Minimize Document"))
+          AppendMenuW(hPopup, MF_STRING, IDM_DOC_MAXIMIZE, @wstr("Maximize Document"))
+        end if
+        AppendMenuW(hPopup, MF_STRING, IDM_DOC_CLOSE, @wstr("Close Document"))
+      end if
+    end if
+  end if
+  SetForegroundWindow(handle)
+  dim cmd as UINT = TrackPopupMenu(hPopup, TPM_LEFTALIGN or TPM_TOPALIGN or TPM_RETURNCMD, screen_x, screen_y, 0, handle, NULL)
+  for i as integer = GetMenuItemCount(hPopup) - 1 to 0 step -1
+    RemoveMenu(hPopup, i, MF_BYPOSITION)
+  next
+  DestroyMenu(hPopup)
+  if cmd = IDM_DOC_MINIMIZE then
+    if active_child <> NULL then
+      SendMessageW(active_child, WM_SYSCOMMAND, SC_MINIMIZE, 0)
+      RefreshMdiChildFrames(handle)
+    end if
+  elseif cmd = IDM_DOC_RESTORE then
+    if hMdiClient <> NULL andalso active_child <> NULL then
+      SendMessageW(hMdiClient, WM_MDIRESTORE, cast(WPARAM, active_child), 0)
+      RefreshMdiChildFrames(handle)
+    end if
+  elseif cmd = IDM_DOC_MAXIMIZE then
+    if hMdiClient <> NULL andalso active_child <> NULL then
+      SendMessageW(hMdiClient, WM_MDIMAXIMIZE, cast(WPARAM, active_child), 0)
+    end if
+  elseif cmd = IDM_DOC_CLOSE then
+    if active_child <> NULL then
+      PostMessageW(active_child, WM_CLOSE, 0, 0)
+    end if
+  elseif cmd <> 0 then
+    PostMessageW(handle, WM_COMMAND, cmd, 0)
+  end if
+end sub
+--- END FILE ---
+
+--- FILE: Src\titlebar_render.bas ---
+#include once "common.bi"
+
+function ColorRefToArgb(byval c as COLORREF) as ulong
+  dim r as ulong = c and &hFF
+  dim g as ulong = (c shr 8) and &hFF
+  dim b as ulong = (c shr 16) and &hFF
+  return culng(&hFF000000) or (r shl 16) or (g shl 8) or b
+end function
+
+sub FillWin11TabShape(byval graphics as any ptr, byval rc as RECT, byval radius as single, byval color_ref as COLORREF)
+  if graphics = NULL orelse GdipCreatePath_ = NULL orelse GdipAddPathArc_ = NULL orelse GdipClosePathFigure_ = NULL orelse GdipCreateSolidFill_ = NULL orelse GdipFillPath_ = NULL then
+    return
+  end if
+  dim l as single = csng(rc.left)
+  dim t as single = csng(rc.top)
+  dim r as single = csng(rc.right)
+  dim b as single = csng(rc.bottom)
+  dim rad as single = radius
+  if rad * 2.0! > (b - t) then rad = (b - t) * 0.5!
+  dim d as single = rad * 2.0!
+  dim path as any ptr = NULL
+  if GdipCreatePath_(0, @path) = 0 andalso path <> NULL then
+    GdipAddPathArc_(path, l - d, b - d, d, d, 90.0!, -90.0!)
+    GdipAddPathArc_(path, l, t, d, d, 180.0!, 90.0!)
+    GdipAddPathArc_(path, r - d, t, d, d, 270.0!, 90.0!)
+    GdipAddPathArc_(path, r, b - d, d, d, 180.0!, -90.0!)
+    GdipClosePathFigure_(path)
+    dim brush as any ptr = NULL
+    if GdipCreateSolidFill_(ColorRefToArgb(color_ref), @brush) = 0 andalso brush <> NULL then
+      GdipFillPath_(graphics, brush, path)
+      GdipDeleteBrush_(brush)
+    end if
+    GdipDeletePath_(path)
+  end if
+end sub
+
+function GetVisualTabRect(byval idx as integer) as RECT
+  dim rc as RECT = tabs(idx).rect
+  if is_dragging_tab = true andalso drag_moved = true andalso idx = drag_tab_index then
+    dim dx as integer = drag_current_x - rc.left
+    rc.left += dx
+    rc.right += dx
+  elseif tabs(idx).has_visual = true then
+    dim vx as integer = cint(tabs(idx).visual_x)
+    dim dx as integer = vx - rc.left
+    rc.left += dx
+    rc.right += dx
+  end if
+  return rc
+end function
+
+function GetVisualCloseRect(byval idx as integer) as RECT
+  dim rc as RECT = tabs(idx).close_rect
+  if is_dragging_tab = true andalso drag_moved = true andalso idx = drag_tab_index then
+    dim dx as integer = drag_current_x - tabs(idx).rect.left
+    rc.left += dx
+    rc.right += dx
+  elseif tabs(idx).has_visual = true then
+    dim vx as integer = cint(tabs(idx).visual_x)
+    dim dx as integer = vx - tabs(idx).rect.left
+    rc.left += dx
+    rc.right += dx
+  end if
+  return rc
+end function
+
+sub PaintTitleBar(byval handle as HWND)
+  dim has_focus as boolean = iif(GetForegroundWindow() = handle orelse GetActiveWindow() = handle, true, false)
+  dim ps as PAINTSTRUCT
+  dim hdc as HDC = BeginPaint(handle, @ps)
+  dim dpi as UINT = 96
+  if GetDpiForWindow_ <> NULL then dpi = GetDpiForWindow_(handle)
+  dim dark_title_color as COLORREF = iif(has_focus = true, RGB(0, 0, 0), RGB(20, 20, 20))
+  dim title_bar_color as COLORREF = iif(is_dark_theme = true, dark_title_color, RGB(232, 232, 232))
+  dim bg_color as COLORREF = iif(is_dark_theme = true, RGB(32, 32, 32), RGB(255, 255, 255))
+  dim active_tab_text_color as COLORREF = iif(is_dark_theme = true, RGB(255, 255, 255), RGB(0, 0, 0))
+  dim title_bar_item_color as COLORREF = iif(is_dark_theme = true, iif(has_focus = true, RGB(255, 255, 255), RGB(140, 140, 140)), iif(has_focus = true, RGB(0, 0, 0), RGB(115, 115, 115)))
+  dim btn_hover_color as COLORREF = iif(is_dark_theme = true, RGB(60, 60, 60), RGB(210, 210, 210))
+  dim tab_inactive_color as COLORREF = iif(is_dark_theme = true, iif(has_focus = true, RGB(16, 16, 16), RGB(26, 26, 26)), RGB(242, 242, 242))
+  dim tab_hover_color as COLORREF = iif(is_dark_theme = true, iif(has_focus = true, RGB(24, 24, 24), RGB(30, 30, 30)), RGB(248, 248, 248))
+  dim tab_inactive_text_color as COLORREF = iif(is_dark_theme = true, RGB(180, 180, 180), RGB(90, 90, 90))
+  dim tab_close_hover_color as COLORREF = iif(is_dark_theme = true, RGB(80, 80, 80), RGB(200, 200, 200))
+  dim tab_close_pen_color as COLORREF = iif(is_dark_theme = true, RGB(200, 200, 200), RGB(80, 80, 80))
+  dim shadow_focused_color as COLORREF = iif(is_dark_theme = true, RGB(60, 60, 60), RGB(200, 200, 200))
+  dim shadow_unfocused_color as COLORREF = iif(is_dark_theme = true, RGB(40, 40, 40), RGB(220, 220, 220))
+  dim title_bar_rect as RECT = win32_titlebar_rect(handle)
+  dim tbr_w as integer = title_bar_rect.right - title_bar_rect.left
+  dim tbr_h as integer = title_bar_rect.bottom - title_bar_rect.top
+  if tbr_w <= 0 orelse tbr_h <= 0 then
+    EndPaint(handle, @ps)
+    return
+  end if
+  dim mem_dc as HDC = CreateCompatibleDC(hdc)
+  dim mem_bmp as HBITMAP = CreateCompatibleBitmap(hdc, tbr_w, tbr_h)
+  dim old_bmp as HBITMAP = cast(HBITMAP, SelectObject(mem_dc, mem_bmp))
+  dim title_bar_brush as HBRUSH = CreateSolidBrush(title_bar_color)
+  FillRect(mem_dc, @title_bar_rect, title_bar_brush)
+  dim button_icon_brush as HBRUSH = CreateSolidBrush(title_bar_item_color)
+  dim button_icon_pen as HPEN = CreatePen(PS_SOLID, 1, title_bar_item_color)
+  dim button_rects as CustomTitleBarButtonRects = win32_get_title_bar_button_rects(handle, @title_bar_rect)
+  dim icon_dimension as integer = win32_dpi_scale(10, dpi)
+  if title_bar_hovered_button = CustomTitleBarHoveredButton_Minimize then
+    dim hb as HBRUSH = CreateSolidBrush(btn_hover_color)
+    FillRect(mem_dc, @button_rects.minimize, hb)
+    DeleteObject(hb)
+  end if
+  dim icon_rect1 as RECT
+  icon_rect1.right = icon_dimension
+  icon_rect1.bottom = 1
+  win32_center_rect_in_rect(@icon_rect1, @button_rects.minimize)
+  FillRect(mem_dc, @icon_rect1, button_icon_brush)
+  dim is_hovered as boolean = (title_bar_hovered_button = CustomTitleBarHoveredButton_Maximize)
+  if is_hovered = true then
+    dim hb as HBRUSH = CreateSolidBrush(btn_hover_color)
+    FillRect(mem_dc, @button_rects.maximize, hb)
+    DeleteObject(hb)
+  end if
+  dim icon_rect2 as RECT
+  icon_rect2.right = icon_dimension
+  icon_rect2.bottom = icon_dimension
+  win32_center_rect_in_rect(@icon_rect2, @button_rects.maximize)
+  SelectObject(mem_dc, button_icon_pen)
+  SelectObject(mem_dc, GetStockObject(HOLLOW_BRUSH))
+  if win32_window_is_maximized(handle) then
+    Rectangle(mem_dc, icon_rect2.left + WIN32_MAXIMIZED_RECTANGLE_OFFSET, icon_rect2.top - WIN32_MAXIMIZED_RECTANGLE_OFFSET, icon_rect2.right + WIN32_MAXIMIZED_RECTANGLE_OFFSET, icon_rect2.bottom - WIN32_MAXIMIZED_RECTANGLE_OFFSET)
+    if is_hovered = true then
+      dim hb as HBRUSH = CreateSolidBrush(btn_hover_color)
+      FillRect(mem_dc, @icon_rect2, hb)
+      DeleteObject(hb)
+    else
+      FillRect(mem_dc, @icon_rect2, title_bar_brush)
+    end if
+  end if
+  Rectangle(mem_dc, icon_rect2.left, icon_rect2.top, icon_rect2.right, icon_rect2.bottom)
+  dim custom_pen as HPEN = NULL
+  if title_bar_hovered_button = CustomTitleBarHoveredButton_Close then
+    dim fill_brush as HBRUSH = CreateSolidBrush(RGB(&hE8, &h11, &h23))
+    FillRect(mem_dc, @button_rects.close_rect, fill_brush)
+    DeleteObject(fill_brush)
+    custom_pen = CreatePen(PS_SOLID, 1, RGB(&hFF, &hFF, &hFF))
+    SelectObject(mem_dc, custom_pen)
+  end if
+  dim icon_rect3 as RECT
+  icon_rect3.right = icon_dimension
+  icon_rect3.bottom = icon_dimension
+  win32_center_rect_in_rect(@icon_rect3, @button_rects.close_rect)
+  MoveToEx(mem_dc, icon_rect3.left, icon_rect3.top, NULL)
+  LineTo(mem_dc, icon_rect3.right + 1, icon_rect3.bottom + 1)
+  MoveToEx(mem_dc, icon_rect3.left, icon_rect3.bottom, NULL)
+  LineTo(mem_dc, icon_rect3.right + 1, icon_rect3.top - 1)
+  if custom_pen <> NULL then DeleteObject(custom_pen)
+  UpdateLayout(handle)
+  dim menu_bg as COLORREF = iif(hovered_menu_btn = true andalso is_dragging_tab = false, btn_hover_color, title_bar_color)
+  dim br_menu as HBRUSH = CreateSolidBrush(menu_bg)
+  SelectObject(mem_dc, br_menu)
+  SelectObject(mem_dc, GetStockObject(NULL_PEN))
+  RoundRect(mem_dc, menu_btn_rect.left, menu_btn_rect.top, menu_btn_rect.right, menu_btn_rect.bottom, win32_dpi_scale(6, dpi), win32_dpi_scale(6, dpi))
+  DeleteObject(br_menu)
+  dim mx as integer = (menu_btn_rect.left + menu_btn_rect.right) \ 2
+  dim my as integer = (menu_btn_rect.top + menu_btn_rect.bottom) \ 2
+  dim mhw as integer = win32_dpi_scale(5, dpi)
+  dim mdy as integer = win32_dpi_scale(3, dpi)
+  dim pn_menu as HPEN = CreatePen(PS_SOLID, 1, title_bar_item_color)
+  SelectObject(mem_dc, pn_menu)
+  MoveToEx(mem_dc, mx - mhw, my - mdy, NULL)
+  LineTo(mem_dc, mx + mhw + 1, my - mdy)
+  MoveToEx(mem_dc, mx - mhw, my, NULL)
+  LineTo(mem_dc, mx + mhw + 1, my)
+  MoveToEx(mem_dc, mx - mhw, my + mdy, NULL)
+  LineTo(mem_dc, mx + mhw + 1, my + mdy)
+  DeleteObject(pn_menu)
+  if show_tab_search = true then
+    dim search_bg as COLORREF = iif((hovered_search_btn = true andalso is_dragging_tab = false) orelse IsTabSearchOpen() = true, btn_hover_color, title_bar_color)
+    dim br_search as HBRUSH = CreateSolidBrush(search_bg)
+    SelectObject(mem_dc, br_search)
+    SelectObject(mem_dc, GetStockObject(NULL_PEN))
+    RoundRect(mem_dc, search_btn_rect.left, search_btn_rect.top, search_btn_rect.right, search_btn_rect.bottom, win32_dpi_scale(6, dpi), win32_dpi_scale(6, dpi))
+    DeleteObject(br_search)
+    dim sx as integer = (search_btn_rect.left + search_btn_rect.right) \ 2
+    dim sy as integer = (search_btn_rect.top + search_btn_rect.bottom) \ 2
+    dim sr as integer = win32_dpi_scale(4, dpi)
+    dim cx_off as integer = win32_dpi_scale(1, dpi)
+    dim pn_search as HPEN = CreatePen(PS_SOLID, 1, title_bar_item_color)
+    SelectObject(mem_dc, pn_search)
+    SelectObject(mem_dc, GetStockObject(HOLLOW_BRUSH))
+    Ellipse(mem_dc, sx - sr - cx_off, sy - sr - cx_off, sx + sr - cx_off + 1, sy + sr - cx_off + 1)
+    dim hx1 as integer = sx - cx_off + win32_dpi_scale(3, dpi)
+    dim hy1 as integer = sy - cx_off + win32_dpi_scale(3, dpi)
+    dim hx2 as integer = sx - cx_off + win32_dpi_scale(6, dpi)
+    dim hy2 as integer = sy - cx_off + win32_dpi_scale(6, dpi)
+    MoveToEx(mem_dc, hx1, hy1, NULL)
+    LineTo(mem_dc, hx2 + 1, hy2 + 1)
+    DeleteObject(pn_search)
+  end if
+  dim add_rc as RECT = add_btn_rect
+  if add_btn_has_visual = true then
+    dim add_w as integer = add_rc.right - add_rc.left
+    add_rc.left = cint(add_btn_visual_x)
+    add_rc.right = add_rc.left + add_w
+  end if
+  dim strip_clip_right as integer = button_rects.minimize.left - win32_dpi_scale(4, dpi)
+  if strip_clip_right < title_bar_rect.left then strip_clip_right = title_bar_rect.left
+  dim tabs_clip_left as integer = iif(show_tab_search = true, search_btn_rect.right, menu_btn_rect.right) + win32_dpi_scale(2, dpi)
+  dim tabs_clip_right as integer = add_rc.left - win32_dpi_scale(4, dpi)
+  if tabs_clip_right > strip_clip_right then tabs_clip_right = strip_clip_right
+  if tabs_clip_right < tabs_clip_left then tabs_clip_right = tabs_clip_left
+  dim active_rc as RECT
+  dim active_close_rc as RECT
+  if active_tab >= 0 andalso active_tab < num_tabs then
+    active_rc = GetVisualTabRect(active_tab)
+    active_close_rc = GetVisualCloseRect(active_tab)
+  end if
+  dim tab_radius as single = csng(win32_dpi_scale(5, dpi))
+  dim gdip_ok as boolean = false
+  if gdip_token <> 0 andalso GdipCreateFromHDC_ <> NULL andalso GdipDeleteGraphics_ <> NULL then
+    dim graphics as any ptr = NULL
+    if GdipCreateFromHDC_(mem_dc, @graphics) = 0 andalso graphics <> NULL then
+      gdip_ok = true
+      if GdipSetSmoothingMode_ <> NULL then GdipSetSmoothingMode_(graphics, 4)
+      if GdipSetClipRectI_ <> NULL then
+        GdipSetClipRectI_(graphics, tabs_clip_left, title_bar_rect.top, tabs_clip_right - tabs_clip_left, title_bar_rect.bottom - title_bar_rect.top, 0)
+      end if
+      for i as integer = 0 to num_tabs - 1
+        if i = active_tab then continue for
+        dim inact_col as COLORREF = iif(i = hovered_tab andalso is_dragging_tab = false, tab_hover_color, tab_inactive_color)
+        FillWin11TabShape(graphics, GetVisualTabRect(i), tab_radius, inact_col)
+      next
+      if active_tab >= 0 andalso active_tab < num_tabs then
+        FillWin11TabShape(graphics, active_rc, tab_radius, bg_color)
+      end if
+      GdipDeleteGraphics_(graphics)
+    end if
+  end if
+  dim font as HFONT = CreateFontW(win32_dpi_scale(13, dpi), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH or FF_DONTCARE, @wstr("Segoe UI"))
+  dim old_font as HFONT = cast(HFONT, SelectObject(mem_dc, font))
+  SetBkMode(mem_dc, TRANSPARENT)
+  dim hrgn_tabs as HRGN = CreateRectRgn(tabs_clip_left, title_bar_rect.top, tabs_clip_right, title_bar_rect.bottom)
+  SelectClipRgn(mem_dc, hrgn_tabs)
+  for i as integer = 0 to num_tabs - 1
+    if i = active_tab then continue for
+    dim tab_rc as RECT = GetVisualTabRect(i)
+    dim close_rc as RECT = GetVisualCloseRect(i)
+    dim is_hovered_tab as boolean = (i = hovered_tab andalso is_dragging_tab = false)
+    if gdip_ok = false then
+      dim inact_col as COLORREF = iif(is_hovered_tab = true, tab_hover_color, tab_inactive_color)
+      dim br_fb as HBRUSH = CreateSolidBrush(inact_col)
+      SelectObject(mem_dc, br_fb)
+      SelectObject(mem_dc, GetStockObject(NULL_PEN))
+      RoundRect(mem_dc, tab_rc.left, tab_rc.top, tab_rc.right, tab_rc.bottom + win32_dpi_scale(8, dpi), win32_dpi_scale(6, dpi), win32_dpi_scale(6, dpi))
+      DeleteObject(br_fb)
+    end if
+    SetTextColor(mem_dc, tab_inactive_text_color)
+    dim text_rect as RECT = tab_rc
+    text_rect.left += win32_dpi_scale(10, dpi)
+    text_rect.right = close_rc.left
+    if text_rect.right < text_rect.left then text_rect.right = text_rect.left
+    dim disp_title as wstring * 136
+    if tabs(i).is_modified = true then
+      disp_title = "* " & tabs(i).title
+    else
+      disp_title = tabs(i).title
+    end if
+    DrawTextW(mem_dc, @disp_title, -1, @text_rect, DT_VCENTER or DT_SINGLELINE or DT_WORD_ELLIPSIS)
+    if is_hovered_tab = true andalso close_rc.right > close_rc.left then
+      if hovered_close = i then
+        dim br as HBRUSH = CreateSolidBrush(tab_close_hover_color)
+        SelectObject(mem_dc, br)
+        SelectObject(mem_dc, GetStockObject(NULL_PEN))
+        RoundRect(mem_dc, close_rc.left, close_rc.top, close_rc.right, close_rc.bottom, win32_dpi_scale(6, dpi), win32_dpi_scale(6, dpi))
+        DeleteObject(br)
+      end if
+      dim cx as integer = (close_rc.left + close_rc.right) \ 2
+      dim cy as integer = (close_rc.top + close_rc.bottom) \ 2
+      dim c_sz as integer = win32_dpi_scale(3, dpi)
+      dim pn as HPEN = CreatePen(PS_SOLID, 1, tab_close_pen_color)
+      SelectObject(mem_dc, pn)
+      MoveToEx(mem_dc, cx - c_sz, cy - c_sz, NULL)
+      LineTo(mem_dc, cx + c_sz + 1, cy + c_sz + 1)
+      MoveToEx(mem_dc, cx - c_sz, cy + c_sz, NULL)
+      LineTo(mem_dc, cx + c_sz + 1, cy - c_sz - 1)
+      DeleteObject(pn)
+    end if
+  next
+  if active_tab >= 0 andalso active_tab < num_tabs then
+    dim i as integer = active_tab
+    if gdip_ok = false then
+      dim br_fb as HBRUSH = CreateSolidBrush(bg_color)
+      SelectObject(mem_dc, br_fb)
+      SelectObject(mem_dc, GetStockObject(NULL_PEN))
+      RoundRect(mem_dc, active_rc.left, active_rc.top, active_rc.right, active_rc.bottom + win32_dpi_scale(8, dpi), win32_dpi_scale(6, dpi), win32_dpi_scale(6, dpi))
+      DeleteObject(br_fb)
+    end if
+    SetTextColor(mem_dc, active_tab_text_color)
+    dim text_rect as RECT = active_rc
+    text_rect.left += win32_dpi_scale(10, dpi)
+    text_rect.right = active_close_rc.left
+    if text_rect.right < text_rect.left then text_rect.right = text_rect.left
+    dim disp_title as wstring * 136
+    if tabs(i).is_modified = true then
+      disp_title = "* " & tabs(i).title
+    else
+      disp_title = tabs(i).title
+    end if
+    DrawTextW(mem_dc, @disp_title, -1, @text_rect, DT_VCENTER or DT_SINGLELINE or DT_WORD_ELLIPSIS)
+    if active_close_rc.right > active_close_rc.left then
+      if hovered_close = i andalso is_dragging_tab = false then
+        dim br as HBRUSH = CreateSolidBrush(tab_close_hover_color)
+        SelectObject(mem_dc, br)
+        SelectObject(mem_dc, GetStockObject(NULL_PEN))
+        RoundRect(mem_dc, active_close_rc.left, active_close_rc.top, active_close_rc.right, active_close_rc.bottom, win32_dpi_scale(6, dpi), win32_dpi_scale(6, dpi))
+        DeleteObject(br)
+      end if
+      dim cx as integer = (active_close_rc.left + active_close_rc.right) \ 2
+      dim cy as integer = (active_close_rc.top + active_close_rc.bottom) \ 2
+      dim c_sz as integer = win32_dpi_scale(3, dpi)
+      dim pn as HPEN = CreatePen(PS_SOLID, 1, tab_close_pen_color)
+      SelectObject(mem_dc, pn)
+      MoveToEx(mem_dc, cx - c_sz, cy - c_sz, NULL)
+      LineTo(mem_dc, cx + c_sz + 1, cy + c_sz + 1)
+      MoveToEx(mem_dc, cx - c_sz, cy + c_sz, NULL)
+      LineTo(mem_dc, cx + c_sz + 1, cy - c_sz - 1)
+      DeleteObject(pn)
+    end if
+  end if
+  SelectClipRgn(mem_dc, NULL)
+  DeleteObject(hrgn_tabs)
+  dim hrgn_add as HRGN = CreateRectRgn(title_bar_rect.left, title_bar_rect.top, strip_clip_right, title_bar_rect.bottom)
+  SelectClipRgn(mem_dc, hrgn_add)
+  dim add_bg as COLORREF = iif(hovered_add = true andalso is_dragging_tab = false, btn_hover_color, title_bar_color)
+  dim br_add as HBRUSH = CreateSolidBrush(add_bg)
+  SelectObject(mem_dc, br_add)
+  SelectObject(mem_dc, GetStockObject(NULL_PEN))
+  RoundRect(mem_dc, add_rc.left, add_rc.top, add_rc.right, add_rc.bottom, win32_dpi_scale(6, dpi), win32_dpi_scale(6, dpi))
+  DeleteObject(br_add)
+  dim ax as integer = (add_rc.left + add_rc.right) \ 2
+  dim ay as integer = (add_rc.top + add_rc.bottom) \ 2
+  dim asz as integer = win32_dpi_scale(4, dpi)
+  dim pn_add as HPEN = CreatePen(PS_SOLID, 1, title_bar_item_color)
+  SelectObject(mem_dc, pn_add)
+  MoveToEx(mem_dc, ax - asz, ay, NULL)
+  LineTo(mem_dc, ax + asz + 1, ay)
+  MoveToEx(mem_dc, ax, ay - asz, NULL)
+  LineTo(mem_dc, ax, ay + asz + 1)
+  DeleteObject(pn_add)
+  SelectClipRgn(mem_dc, NULL)
+  DeleteObject(hrgn_add)
+  SelectObject(mem_dc, old_font)
+  DeleteObject(font)
+  DeleteObject(button_icon_brush)
+  DeleteObject(button_icon_pen)
+  DeleteObject(title_bar_brush)
+  dim shadow_color as COLORREF = shadow_focused_color
+  if not has_focus then
+    shadow_color = shadow_unfocused_color
+  end if
+  dim fake_top_shadow_brush as HBRUSH = CreateSolidBrush(shadow_color)
+  dim fake_top_shadow_rect as RECT = win32_fake_shadow_rect(handle)
+  FillRect(mem_dc, @fake_top_shadow_rect, fake_top_shadow_brush)
+  DeleteObject(fake_top_shadow_brush)
+  BitBlt(hdc, 0, 0, tbr_w, tbr_h, mem_dc, 0, 0, SRCCOPY)
+  SelectObject(mem_dc, old_bmp)
+  DeleteObject(mem_bmp)
+  DeleteDC(mem_dc)
+  EndPaint(handle, @ps)
+end sub
+--- END FILE ---
+
+--- FILE: Src\win32_helpers.bas ---
+#include once "common.bi"
+
+sub InitWin10APIs()
+  dim hNtdll as HMODULE = GetModuleHandleW(@wstr("ntdll.dll"))
+  if hNtdll then
+    RtlGetNtVersionNumbers_ = cast(any ptr, GetProcAddress(hNtdll, "RtlGetNtVersionNumbers"))
+    if RtlGetNtVersionNumbers_ <> NULL then
+      dim maj_ver as ULONG = 0
+      dim min_ver as ULONG = 0
+      dim bld_ver as ULONG = 0
+      RtlGetNtVersionNumbers_(@maj_ver, @min_ver, @bld_ver)
+      win_build_number = bld_ver and &hFFFF
+    end if
+  end if
+  dim hUser32 as HMODULE = GetModuleHandleW(@wstr("user32.dll"))
+  if hUser32 then
+    GetDpiForWindow_ = cast(any ptr, GetProcAddress(hUser32, "GetDpiForWindow"))
+    GetSystemMetricsForDpi_ = cast(any ptr, GetProcAddress(hUser32, "GetSystemMetricsForDpi"))
+    SystemParametersInfoForDpi_ = cast(any ptr, GetProcAddress(hUser32, "SystemParametersInfoForDpi"))
+    SetProcessDpiAwarenessContext_ = cast(any ptr, GetProcAddress(hUser32, "SetProcessDpiAwarenessContext"))
+  end if
+  dim hUxTheme as HMODULE = LoadLibraryW(@wstr("uxtheme.dll"))
+  if hUxTheme then
+    RefreshImmersiveColorPolicyState_ = cast(any ptr, GetProcAddress(hUxTheme, cast(LPCSTR, 104)))
+    ShouldAppsUseDarkMode_ = cast(any ptr, GetProcAddress(hUxTheme, cast(LPCSTR, 132)))
+    AllowDarkModeForWindow_ = cast(any ptr, GetProcAddress(hUxTheme, cast(LPCSTR, 133)))
+    SetPreferredAppMode_ = cast(any ptr, GetProcAddress(hUxTheme, cast(LPCSTR, 135)))
+    FlushMenuThemes_ = cast(any ptr, GetProcAddress(hUxTheme, cast(LPCSTR, 136)))
+  end if
+  dim hDwmapi as HMODULE = LoadLibraryW(@wstr("dwmapi.dll"))
+  if hDwmapi then
+    DwmSetWindowAttribute_ = cast(any ptr, GetProcAddress(hDwmapi, "DwmSetWindowAttribute"))
+  end if
+  dim hAdvapi32 as HMODULE = LoadLibraryW(@wstr("advapi32.dll"))
+  if hAdvapi32 then
+    RegGetValueW_ = cast(any ptr, GetProcAddress(hAdvapi32, "RegGetValueW"))
+  end if
+  dim hGdiPlus as HMODULE = LoadLibraryW(@wstr("gdiplus.dll"))
+  if hGdiPlus then
+    GdiplusStartup_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdiplusStartup"))
+    GdiplusShutdown_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdiplusShutdown"))
+    GdipCreateFromHDC_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdipCreateFromHDC"))
+    GdipDeleteGraphics_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdipDeleteGraphics"))
+    GdipSetSmoothingMode_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdipSetSmoothingMode"))
+    GdipSetClipRectI_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdipSetClipRectI"))
+    GdipCreatePath_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdipCreatePath"))
+    GdipDeletePath_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdipDeletePath"))
+    GdipAddPathArc_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdipAddPathArc"))
+    GdipClosePathFigure_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdipClosePathFigure"))
+    GdipCreateSolidFill_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdipCreateSolidFill"))
+    GdipDeleteBrush_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdipDeleteBrush"))
+    GdipFillPath_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdipFillPath"))
+    GdipCreatePen1_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdipCreatePen1"))
+    GdipDeletePen_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdipDeletePen"))
+    GdipDrawLine_ = cast(any ptr, GetProcAddress(hGdiPlus, "GdipDrawLine"))
+    if GdiplusStartup_ <> NULL andalso gdip_token = 0 then
+      dim gsi as WIN32_GDIPLUS_STARTUP_INPUT
+      gsi.GdiplusVersion = 1
+      gsi.DebugEventCallback = NULL
+      gsi.SuppressBackgroundThread = FALSE
+      gsi.SuppressExternalCodecs = FALSE
+      GdiplusStartup_(@gdip_token, @gsi, NULL)
+    end if
+  end if
+end sub
+
+sub ShutdownGdiPlus()
+  if gdip_token <> 0 andalso GdiplusShutdown_ <> NULL then
+    GdiplusShutdown_(gdip_token)
+    gdip_token = 0
+  end if
+end sub
+
+function win32_window_is_maximized(byval handle as HWND) as boolean
+  dim placement as WINDOWPLACEMENT
+  placement.length = sizeof(WINDOWPLACEMENT)
+  if GetWindowPlacement(handle, @placement) <> 0 then
+    return (placement.showCmd = SW_SHOWMAXIMIZED)
+  end if
+  return false
+end function
+
+function win32_dpi_scale(byval value as integer, byval dpi as UINT) as integer
+  return cint(csng(value) * dpi / 96.0)
+end function
+
+sub set_menu_item_state(byval menu as HMENU, byval menuItemInfo as MENUITEMINFO ptr, byval item as UINT, byval enabled as boolean)
+  menuItemInfo->fState = iif(enabled = true, MF_ENABLED, MF_DISABLED)
+  SetMenuItemInfo(menu, item, FALSE, menuItemInfo)
+end sub
+
+function win32_titlebar_rect(byval handle as HWND) as RECT
+  dim dpi as UINT = 96
+  if GetDpiForWindow_ <> NULL then dpi = GetDpiForWindow_(handle)
+  dim caption_h as integer = GetSystemMetrics(SM_CYCAPTION)
+  dim frame_y as integer = GetSystemMetrics(SM_CYFRAME)
+  dim padding as integer = GetSystemMetrics(SM_CXPADDEDBORDER)
+  if GetSystemMetricsForDpi_ <> NULL then
+    caption_h = GetSystemMetricsForDpi_(SM_CYCAPTION, dpi)
+    frame_y = GetSystemMetricsForDpi_(SM_CYFRAME, dpi)
+    padding = GetSystemMetricsForDpi_(SM_CXPADDEDBORDER, dpi)
+  end if
+  dim rc as RECT
+  GetClientRect(handle, @rc)
+  rc.bottom = rc.top + caption_h + frame_y + padding
+  return rc
+end function
+
+function win32_fake_shadow_rect(byval handle as HWND) as RECT
+  dim rc as RECT
+  GetClientRect(handle, @rc)
+  rc.bottom = rc.top + WIN32_FAKE_SHADOW_HEIGHT
+  return rc
+end function
+
+function win32_get_title_bar_button_rects(byval handle as HWND, byval title_bar_rect as const RECT ptr) as CustomTitleBarButtonRects
+  dim dpi as UINT = 96
+  if GetDpiForWindow_ <> NULL then dpi = GetDpiForWindow_(handle)
+  dim button_rects as CustomTitleBarButtonRects
+  dim button_width as integer = win32_dpi_scale(46, dpi)
+  button_rects.close_rect = *title_bar_rect
+  button_rects.close_rect.top += WIN32_FAKE_SHADOW_HEIGHT
+  button_rects.close_rect.left = button_rects.close_rect.right - button_width
+  button_rects.maximize = button_rects.close_rect
+  button_rects.maximize.left -= button_width
+  button_rects.maximize.right -= button_width
+  button_rects.minimize = button_rects.maximize
+  button_rects.minimize.left -= button_width
+  button_rects.minimize.right -= button_width
+  return button_rects
+end function
+
+sub win32_center_rect_in_rect(byval to_center as RECT ptr, byval outer_rect as const RECT ptr)
+  dim to_width as integer = to_center->right - to_center->left
+  dim to_height as integer = to_center->bottom - to_center->top
+  dim outer_width as integer = outer_rect->right - outer_rect->left
+  dim outer_height as integer = outer_rect->bottom - outer_rect->top
+  dim padding_x as integer = (outer_width - to_width) \ 2
+  dim padding_y as integer = (outer_height - to_height) \ 2
+  to_center->left = outer_rect->left + padding_x
+  to_center->top = outer_rect->top + padding_y
+  to_center->right = to_center->left + to_width
+  to_center->bottom = to_center->top + to_height
+end sub
+--- END FILE ---
+
+--- FILE: Src\wndproc.bas ---
+#include once "common.bi"
+
+dim shared is_rehook_proc as boolean = false
+dim shared is_enforcing_bounds as boolean = false
+
+function ChainNextProc(byval handle as HWND, byval message as UINT, byval w_param as WPARAM, byval l_param as LPARAM) as LRESULT
+  if lpMainProcData <> NULL andalso lpMainProcData->NextProc <> NULL then
+    return CallWindowProcW(lpMainProcData->NextProc, handle, message, w_param, l_param)
+  end if
+  return DefWindowProcW(handle, message, w_param, l_param)
+end function
+
+sub EnforceTitleBarChildBounds(byval handle as HWND)
+  if is_plugin_active = false orelse is_enforcing_bounds = true then return
+  dim tbr as RECT = win32_titlebar_rect(handle)
+  dim tbr_h as integer = tbr.bottom - tbr.top
+  if tbr_h <= 0 then return
+  dim client_rc as RECT
+  GetClientRect(handle, @client_rc)
+  if client_rc.bottom <= tbr_h then return
+  is_enforcing_bounds = true
+  dim moved_any as boolean = false
+  dim hChild as HWND = GetWindow(handle, GW_CHILD)
+  do while hChild <> NULL
+    if IsWindowVisible(hChild) <> 0 then
+      dim rcChild as RECT
+      GetWindowRect(hChild, @rcChild)
+      MapWindowPoints(NULL, handle, cast(POINT ptr, @rcChild), 2)
+      if rcChild.top < tbr_h andalso rcChild.bottom > rcChild.top then
+        dim child_w as integer = rcChild.right - rcChild.left
+        dim child_h as integer = rcChild.bottom - rcChild.top
+        if not (rcChild.bottom >= client_rc.bottom andalso child_h <= tbr_h * 2) then
+          dim avail_h as integer = client_rc.bottom - tbr_h
+          dim new_h as integer = rcChild.bottom - tbr_h
+          if child_h <= avail_h \ 2 andalso (tbr_h + child_h) <= client_rc.bottom then
+            new_h = child_h
+          end if
+          if new_h < 0 then new_h = 0
+          SetWindowPos(hChild, NULL, rcChild.left, tbr_h, child_w, new_h, SWP_NOZORDER or SWP_NOACTIVATE)
+          moved_any = true
+        end if
+      end if
+    end if
+    hChild = GetWindow(hChild, GW_HWNDNEXT)
+  loop
+  if moved_any = true then
+    InvalidateRect(handle, @tbr, FALSE)
+  end if
+  is_enforcing_bounds = false
+end sub
+
+function win32_custom_title_bar_example_window_callback stdcall(byval handle as HWND, byval message as UINT, byval w_param as WPARAM, byval l_param as LPARAM) as LRESULT
+  select case message
+    case WM_ERASEBKGND
+      dim hdc as HDC = cast(HDC, w_param)
+      dim tbr as RECT = win32_titlebar_rect(handle)
+      if hdc <> NULL then
+        ExcludeClipRect(hdc, tbr.left, tbr.top, tbr.right, tbr.bottom)
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_NCCALCSIZE
+      if w_param = 0 then return ChainNextProc(handle, message, w_param, l_param)
+      dim dpi as UINT = 96
+      if GetDpiForWindow_ <> NULL then dpi = GetDpiForWindow_(handle)
+      dim frame_x as integer = GetSystemMetrics(SM_CXFRAME)
+      dim frame_y as integer = GetSystemMetrics(SM_CYFRAME)
+      dim padding as integer = GetSystemMetrics(SM_CXPADDEDBORDER)
+      if GetSystemMetricsForDpi_ <> NULL then
+        frame_x = GetSystemMetricsForDpi_(SM_CXFRAME, dpi)
+        frame_y = GetSystemMetricsForDpi_(SM_CYFRAME, dpi)
+        padding = GetSystemMetricsForDpi_(SM_CXPADDEDBORDER, dpi)
+      end if
+      dim params as NCCALCSIZE_PARAMS ptr = cast(NCCALCSIZE_PARAMS ptr, l_param)
+      params->rgrc(0).right -= (frame_x + padding)
+      params->rgrc(0).left += (frame_x + padding)
+      params->rgrc(0).bottom -= (frame_y + padding)
+      if win32_window_is_maximized(handle) then
+        params->rgrc(0).top += (frame_y + padding)
+      end if
+      return 0
+    case AKD_SETMAINPROC
+      if is_plugin_active = true andalso is_rehook_proc = false andalso w_param <> 0 andalso w_param <> cast(WPARAM, @win32_custom_title_bar_example_window_callback) then
+        dim res as LRESULT = ChainNextProc(handle, message, w_param, l_param)
+        is_rehook_proc = true
+        if lpMainProcData <> NULL then
+          SendMessageW(handle, AKD_SETMAINPROC, 0, cast(LPARAM, @lpMainProcData))
+          lpMainProcData = NULL
+        end if
+        SendMessageW(handle, AKD_SETMAINPROC, cast(WPARAM, @win32_custom_title_bar_example_window_callback), cast(LPARAM, @lpMainProcData))
+        is_rehook_proc = false
+        return res
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_COMMAND
+      dim cmd_id as WORD = LOWORD(w_param)
+      if cmd_id = IDM_THEME_SYSTEM then
+        follow_system_theme = true
+        ApplyTheme(handle, IsWindowsDarkMode())
+        SaveSettings()
+        return 0
+      elseif cmd_id = IDM_THEME_LIGHT then
+        follow_system_theme = false
+        ApplyTheme(handle, false)
+        SaveSettings()
+        return 0
+      elseif cmd_id = IDM_THEME_DARK then
+        follow_system_theme = false
+        ApplyTheme(handle, true)
+        SaveSettings()
+        return 0
+      elseif cmd_id = IDM_OPT_SHOW_SEARCH then
+        show_tab_search = not show_tab_search
+        if show_tab_search = false then
+          CloseTabSearch()
+        end if
+        UpdateThemeMenuChecks()
+        TabsHandleResize(handle)
+        SaveSettings()
+        return 0
+      end if
+      dim res as LRESULT = ChainNextProc(handle, message, w_param, l_param)
+      if cmd_id >= 4300 andalso cmd_id <= 4330 then
+        RefreshMdiChildFrames(handle)
+      end if
+      EnforceTitleBarChildBounds(handle)
+      return res
+    case AKDN_MAIN_ONSTART_FINISH
+      dim res as LRESULT = ChainNextProc(handle, message, w_param, l_param)
+      SyncTabsWithAkelPad(handle)
+      EnforceTitleBarChildBounds(handle)
+      return res
+    case AKDN_FRAME_ACTIVATE, AKDN_FRAME_DEACTIVATE, AKDN_FRAME_DESTROY, AKDN_FRAME_NOWINDOWS, AKDN_OPENDOCUMENT_FINISH, AKDN_SAVEDOCUMENT_FINISH
+      dim res as LRESULT = ChainNextProc(handle, message, w_param, l_param)
+      SyncTabsWithAkelPad(handle)
+      return res
+    case AKDN_SIZE_ONSTART
+      dim ns as NSIZE ptr = cast(NSIZE ptr, l_param)
+      dim tbr as RECT = win32_titlebar_rect(handle)
+      dim tbr_h as integer = tbr.bottom - tbr.top
+      if ns <> NULL andalso tbr_h > 0 then
+        ns->rcCurrent.top += tbr_h
+        ns->rcCurrent.bottom -= tbr_h
+        if ns->rcCurrent.bottom < 0 then ns->rcCurrent.bottom = 0
+      end if
+      TabsHandleResize(handle)
+      return ChainNextProc(handle, message, w_param, l_param)
+    case AKDN_SIZE_ONFINISH
+      dim res as LRESULT = ChainNextProc(handle, message, w_param, l_param)
+      RefreshMdiChildFrames(handle)
+      EnforceTitleBarChildBounds(handle)
+      return res
+    case AKDN_MAIN_ONFINISH
+      dim next_proc as WNDPROC = NULL
+      if lpMainProcData <> NULL then
+        next_proc = lpMainProcData->NextProc
+        SendMessageW(handle, AKD_SETMAINPROC, 0, cast(LPARAM, @lpMainProcData))
+        lpMainProcData = NULL
+      end if
+      DeactivatePlugin(handle, false)
+      if next_proc <> NULL then
+        return CallWindowProcW(next_proc, handle, message, w_param, l_param)
+      end if
+      return 0
+    case WM_TIMER
+      if w_param = TAB_ANIM_TIMER_ID then
+        TabsUpdateAnimation(handle)
+        return 0
+      elseif w_param = MOD_POLL_TIMER_ID then
+        PollTabsModifiedState(handle)
+        return 0
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_MOUSEWHEEL
+      dim cursor_point as POINT
+      cursor_point.x = GET_X_PARAM(l_param)
+      cursor_point.y = GET_Y_PARAM(l_param)
+      ScreenToClient(handle, @cursor_point)
+      dim tbr as RECT = win32_titlebar_rect(handle)
+      if cursor_point.y >= tbr.top andalso cursor_point.y < tbr.bottom then
+        dim delta as integer = cint(cshort(HIWORD(w_param)))
+        TabsHandleMouseWheel(handle, -delta, cursor_point)
+        return 0
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_MOUSEHWHEEL
+      dim cursor_point as POINT
+      cursor_point.x = GET_X_PARAM(l_param)
+      cursor_point.y = GET_Y_PARAM(l_param)
+      ScreenToClient(handle, @cursor_point)
+      dim tbr as RECT = win32_titlebar_rect(handle)
+      if cursor_point.y >= tbr.top andalso cursor_point.y < tbr.bottom then
+        dim delta as integer = cint(cshort(HIWORD(w_param)))
+        TabsHandleMouseWheel(handle, delta, cursor_point)
+        return 0
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_SETTINGCHANGE
+      if follow_system_theme = true andalso l_param <> 0 then
+        dim setting as wstring ptr = cast(wstring ptr, l_param)
+        if lstrcmpW(setting, @wstr("ImmersiveColorSet")) = 0 then
+          ApplyTheme(handle, IsWindowsDarkMode())
+        end if
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_ACTIVATE
+      if (w_param and &hFFFF) = 0 then
+        TabsCancelDrag(handle)
+        title_bar_hovered_button = CustomTitleBarHoveredButton_None
+        TabsHandleMouseLeave(handle)
+      end if
+      dim title_bar_rect as RECT = win32_titlebar_rect(handle)
+      InvalidateRect(handle, @title_bar_rect, FALSE)
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_CAPTURECHANGED
+      TabsCancelDrag(handle)
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_NCHITTEST
+      dim hit as LRESULT = ChainNextProc(handle, message, w_param, l_param)
+      select case hit
+        case HTNOWHERE, HTRIGHT, HTLEFT, HTTOPLEFT, HTTOP, HTTOPRIGHT, HTBOTTOMRIGHT, HTBOTTOM, HTBOTTOMLEFT
+          return hit
+      end select
+      dim dpi as UINT = 96
+      if GetDpiForWindow_ <> NULL then dpi = GetDpiForWindow_(handle)
+      dim cursor_point as POINT
+      cursor_point.x = GET_X_PARAM(l_param)
+      cursor_point.y = GET_Y_PARAM(l_param)
+      ScreenToClient(handle, @cursor_point)
+      if not win32_window_is_maximized(handle) andalso cursor_point.y >= 0 andalso cursor_point.y < win32_dpi_scale(3, dpi) then
+        return HTTOP
+      end if
+      dim tbr as RECT = win32_titlebar_rect(handle)
+      UpdateLayout(handle)
+      if cursor_point.y < tbr.bottom then
+        dim btn_rects as CustomTitleBarButtonRects = win32_get_title_bar_button_rects(handle, @tbr)
+        if PtInRect(@btn_rects.maximize, cursor_point) <> 0 then
+          return HTMAXBUTTON
+        end if
+        if PtInRect(@btn_rects.close_rect, cursor_point) <> 0 orelse PtInRect(@btn_rects.minimize, cursor_point) <> 0 then
+          return HTCAPTION
+        end if
+        dim strip_limit as integer = btn_rects.minimize.left - win32_dpi_scale(6, dpi)
+        if cursor_point.x < strip_limit then
+          if PtInRect(@menu_btn_rect, cursor_point) <> 0 then return HTCLIENT
+          if show_tab_search = true andalso PtInRect(@search_btn_rect, cursor_point) <> 0 then return HTCLIENT
+          if PtInRect(@add_btn_rect, cursor_point) <> 0 then return HTCLIENT
+          dim clip_left as integer = iif(show_tab_search = true, search_btn_rect.right, menu_btn_rect.right) + win32_dpi_scale(2, dpi)
+          dim tabs_limit as integer = add_btn_rect.left - win32_dpi_scale(4, dpi)
+          if cursor_point.x >= clip_left andalso cursor_point.x < tabs_limit then
+            for i as integer = 0 to num_tabs - 1
+              if PtInRect(@tabs(i).rect, cursor_point) <> 0 then return HTCLIENT
+            next
+          end if
+        end if
+        return HTCAPTION
+      end if
+      return HTCLIENT
+    case WM_PAINT
+      PaintTitleBar(handle)
+      return 0
+    case WM_NCMOUSEMOVE
+      dim tme as WIN32_TME
+      tme.cbSize = sizeof(WIN32_TME)
+      tme.dwFlags = TME_LEAVE or TME_NONCLIENT
+      tme.hwndTrack = handle
+      tme.dwHoverTime = 0
+      TrackMouseEvent_(@tme)
+      dim cursor_point as POINT
+      GetCursorPos(@cursor_point)
+      ScreenToClient(handle, @cursor_point)
+      dim title_bar_rect as RECT = win32_titlebar_rect(handle)
+      dim button_rects as CustomTitleBarButtonRects = win32_get_title_bar_button_rects(handle, @title_bar_rect)
+      dim new_hovered_button as CustomTitleBarHoveredButton = CustomTitleBarHoveredButton_None
+      if PtInRect(@button_rects.close_rect, cursor_point) <> 0 then
+        new_hovered_button = CustomTitleBarHoveredButton_Close
+      elseif PtInRect(@button_rects.minimize, cursor_point) <> 0 then
+        new_hovered_button = CustomTitleBarHoveredButton_Minimize
+      elseif PtInRect(@button_rects.maximize, cursor_point) <> 0 then
+        new_hovered_button = CustomTitleBarHoveredButton_Maximize
+      end if
+      if new_hovered_button <> title_bar_hovered_button then
+        InvalidateRect(handle, @button_rects.close_rect, FALSE)
+        InvalidateRect(handle, @button_rects.minimize, FALSE)
+        InvalidateRect(handle, @button_rects.maximize, FALSE)
+        title_bar_hovered_button = new_hovered_button
+      end if
+      TabsHandleMouseLeave(handle)
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_NCMOUSELEAVE
+      dim pt as POINT
+      GetCursorPos(@pt)
+      dim over_wnd as HWND = WindowFromPoint(pt)
+      ScreenToClient(handle, @pt)
+      dim tbr as RECT = win32_titlebar_rect(handle)
+      dim btn_rects as CustomTitleBarButtonRects = win32_get_title_bar_button_rects(handle, @tbr)
+      dim still_on_btn as boolean = false
+      if over_wnd = handle then
+        if PtInRect(@btn_rects.close_rect, pt) <> 0 orelse PtInRect(@btn_rects.maximize, pt) <> 0 orelse PtInRect(@btn_rects.minimize, pt) <> 0 then
+          still_on_btn = true
+        end if
+      end if
+      if not still_on_btn andalso title_bar_hovered_button <> CustomTitleBarHoveredButton_None then
+        title_bar_hovered_button = CustomTitleBarHoveredButton_None
+        InvalidateRect(handle, @btn_rects.close_rect, FALSE)
+        InvalidateRect(handle, @btn_rects.minimize, FALSE)
+        InvalidateRect(handle, @btn_rects.maximize, FALSE)
+      end if
+      return 0
+    case WM_MOUSEMOVE
+      dim tme as WIN32_TME
+      tme.cbSize = sizeof(WIN32_TME)
+      tme.dwFlags = TME_LEAVE
+      tme.hwndTrack = handle
+      tme.dwHoverTime = 0
+      TrackMouseEvent_(@tme)
+      if title_bar_hovered_button <> CustomTitleBarHoveredButton_None then
+        dim title_bar_rect as RECT = win32_titlebar_rect(handle)
+        InvalidateRect(handle, @title_bar_rect, FALSE)
+        title_bar_hovered_button = CustomTitleBarHoveredButton_None
+      end if
+      dim cursor_point as POINT
+      cursor_point.x = GET_X_PARAM(l_param)
+      cursor_point.y = GET_Y_PARAM(l_param)
+      TabsHandleMouseMove(handle, cursor_point)
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_MOUSELEAVE
+      TabsHandleMouseLeave(handle)
+      return 0
+    case WM_LBUTTONDOWN
+      dim cursor_point as POINT
+      cursor_point.x = GET_X_PARAM(l_param)
+      cursor_point.y = GET_Y_PARAM(l_param)
+      dim tbr as RECT = win32_titlebar_rect(handle)
+      if cursor_point.y >= tbr.top andalso cursor_point.y < tbr.bottom then
+        TabsHandleLeftDown(handle, cursor_point)
+        return 0
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_LBUTTONDBLCLK
+      dim cursor_point as POINT
+      cursor_point.x = GET_X_PARAM(l_param)
+      cursor_point.y = GET_Y_PARAM(l_param)
+      dim tbr as RECT = win32_titlebar_rect(handle)
+      if cursor_point.y >= tbr.top andalso cursor_point.y < tbr.bottom then
+        return 0
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_LBUTTONUP
+      dim cursor_point as POINT
+      cursor_point.x = GET_X_PARAM(l_param)
+      cursor_point.y = GET_Y_PARAM(l_param)
+      if is_dragging_tab = true then
+        TabsHandleLeftUp(handle, cursor_point)
+        return 0
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_RBUTTONUP
+      dim cursor_point as POINT
+      cursor_point.x = GET_X_PARAM(l_param)
+      cursor_point.y = GET_Y_PARAM(l_param)
+      dim tbr as RECT = win32_titlebar_rect(handle)
+      if cursor_point.y >= tbr.top andalso cursor_point.y < tbr.bottom then
+        if TabsHandleRightUp(handle, cursor_point) = true then
+          return 0
+        end if
+        ClientToScreen(handle, @cursor_point)
+        ShowTitleBarContextMenu(handle, cursor_point.x, cursor_point.y)
+        return 0
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_NCLBUTTONDOWN
+      if title_bar_hovered_button <> CustomTitleBarHoveredButton_None then
+        return 0
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_NCLBUTTONUP
+      if title_bar_hovered_button = CustomTitleBarHoveredButton_Close then
+        PostMessageW(handle, WM_CLOSE, 0, 0)
+        return 0
+      elseif title_bar_hovered_button = CustomTitleBarHoveredButton_Minimize then
+        ShowWindow(handle, SW_MINIMIZE)
+        return 0
+      elseif title_bar_hovered_button = CustomTitleBarHoveredButton_Maximize then
+        dim mode as integer = iif(win32_window_is_maximized(handle), SW_NORMAL, SW_MAXIMIZE)
+        ShowWindow(handle, mode)
+        return 0
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_NCRBUTTONUP
+      if w_param = HTCAPTION then
+        ShowTitleBarContextMenu(handle, GET_X_PARAM(l_param), GET_Y_PARAM(l_param))
+        return 0
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
+    case WM_SETCURSOR
+      if LOWORD(l_param) = HTCLIENT then
+        dim pt as POINT
+        GetCursorPos(@pt)
+        ScreenToClient(handle, @pt)
+        dim tbr as RECT = win32_titlebar_rect(handle)
+        if pt.y >= tbr.top andalso pt.y < tbr.bottom then
+          SetCursor(LoadCursor(NULL, IDC_ARROW))
+          return TRUE
+        end if
+      end if
+      return ChainNextProc(handle, message, w_param, l_param)
+  end select
+  return ChainNextProc(handle, message, w_param, l_param)
+end function
+--- END FILE ---
+
